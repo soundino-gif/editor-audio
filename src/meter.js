@@ -37,18 +37,23 @@ const meter = {
   },
   draw(g, w, h, d) {
     if (!this.ch.length) this.reset(2);
-    const n = this.ch.length, scaleW = 26 * d, top = 24 * d, foot = 62 * d;
+    const n = this.ch.length, scaleW = 42 * d, top = 26 * d, foot = 66 * d;
     const barsH = h - top - foot, col = (w - scaleW) / n, bw = Math.min(col - 6 * d, 34 * d);
     const yOf = (v) => top + Math.max(0, Math.min(1, toDb(v) / FLOOR)) * barsH;
     const amp = (db) => 10 ** (db / 20);
     g.textBaseline = 'middle';
     g.textAlign = 'right';
-    g.font = `${10 * d}px system-ui`;
-    g.fillStyle = '#8d95a3';
-    for (const v of [0, -3, -6, -9, -12, -18, -24, -30, -36, -48, -60]) {
+    g.font = `600 ${14 * d}px system-ui`;
+    const marks = [0, -3, -6, -12, -20, -24, -40, -60];
+    let used = -Infinity;
+    for (const v of marks) { // se lo spazio è poco si salta il numero che si accavallerebbe
       const y = yOf(amp(v));
-      if (barsH < 300 * d && (v === -3 || v === -9)) continue;
-      g.fillText(String(v), scaleW - 5 * d, y);
+      if (y - used < 13 * d) continue;
+      used = y;
+      g.fillStyle = v >= -3 ? '#ff7a85' : v >= -12 ? '#f0dc6a' : '#dfe4ec';
+      g.fillText(v ? `−${-v}` : '0', scaleW - 9 * d, y);
+      g.fillStyle = '#6b7484';
+      g.fillRect(scaleW - 6 * d, y, 6 * d, d);
     }
     const grad = g.createLinearGradient(0, top + barsH, 0, top);
     for (const [at, color] of [[0, '#29c5ff'], [0.45, '#29c5ff'], [0.62, '#2bff88'], [0.8, '#ffe62b'], [0.93, '#ff3d55'], [1, '#ff1744']]) grad.addColorStop(at, color);
@@ -69,16 +74,18 @@ const meter = {
       g.shadowBlur = 16 * d;
       g.fillRect(x + bw * 0.2, tip, bw * 0.6, top + barsH - tip);
       g.shadowBlur = 0;
+      g.fillStyle = 'rgba(0,0,0,.45)'; // tacche anche sopra le barre
+      for (const db of marks) g.fillRect(x, yOf(amp(db)), bw, d);
       g.fillStyle = '#5a96ff';
       if (v.mean > 0) g.fillRect(x - 2 * d, yOf(v.mean) - d, bw + 4 * d, 3 * d);
       g.fillStyle = '#fff';
       if (v.max > 0) g.fillRect(x, yOf(v.max) - d, bw, 2 * d);
       g.fillStyle = v.clip ? '#ff3b30' : '#343a44';
       g.fillRect(x, 6 * d, bw, 12 * d);
-      g.font = `${10 * d}px system-ui`;
+      g.font = `600 ${11.5 * d}px system-ui`;
       for (const [i, value, color] of [[0, v.max, '#fff'], [1, v.rms, '#4fd1a5'], [2, v.mean, '#5a96ff']]) {
         g.fillStyle = color;
-        g.fillText(fmtDb(value), x + bw / 2, top + barsH + (22 + i * 13) * d);
+        g.fillText(fmtDb(value), x + bw / 2, top + barsH + (24 + i * 15) * d);
       }
       g.fillStyle = '#8d95a3';
       g.fillText(n === 2 ? 'LR'[c] : String(c + 1), x + bw / 2, top + barsH + 8 * d);
@@ -86,7 +93,7 @@ const meter = {
     g.textAlign = 'right';
     for (const [i, label, color] of [[0, 'pk', '#fff'], [1, 'rms', '#4fd1a5'], [2, 'med', '#5a96ff']]) {
       g.fillStyle = color;
-      g.fillText(label, scaleW - 3 * d, top + barsH + (22 + i * 13) * d);
+      g.fillText(label, scaleW - 3 * d, top + barsH + (24 + i * 15) * d);
     }
     g.textAlign = 'left';
   },

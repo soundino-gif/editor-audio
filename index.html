@@ -35,7 +35,7 @@ header .tools{grid-area:tools;align-content:flex-start}
 #lcd{grid-area:lcd;margin:8px 10px 8px 0;border-radius:12px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 10px #000,0 0 0 1px #3a4250;display:flex;flex-direction:column;min-height:138px}
 #clock{flex:1;width:100%;min-height:0;height:0}
 #info{color:#7fb8b2;padding:0 14px 7px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#timebar{width:calc(100% - 178px);margin-left:46px;height:26px;background:#181b22}
+#timebar{width:calc(100% - 196px);margin-left:46px;height:26px;background:#181b22}
 #spec{width:100%;height:210px;background:#14171d;border-top:1px solid var(--line)}
 #spec[hidden]{display:none}
 #dlg.wide{width:min(620px,94vw)}
@@ -44,11 +44,11 @@ header .tools{grid-area:tools;align-content:flex-start}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
 #ruler{position:absolute;left:0;top:0;width:46px;height:100%;background:#181b22;border-right:2px solid #4a5262}
-#wave{position:absolute;left:46px;top:0;width:calc(100% - 178px);height:100%}
+#wave{position:absolute;left:46px;top:0;width:calc(100% - 196px);height:100%}
 .bottom{justify-content:center;border-top:1px solid var(--line)}
-#meter{position:absolute;right:0;top:0;width:132px;height:100%;background:#181b22;border-left:1px solid var(--line)}
+#meter{position:absolute;right:0;top:0;width:150px;height:100%;background:#181b22;border-left:1px solid var(--line)}
 #over{width:100%;height:52px;background:#181b22;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-#empty{position:absolute;left:46px;top:0;bottom:0;right:132px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
+#empty{position:absolute;left:46px;top:0;bottom:0;right:150px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
 #times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 14px;font-variant-numeric:tabular-nums;color:var(--dim)}
 #times b{color:var(--text);font-weight:600}
 #msg{min-height:22px;padding:0 14px 6px;color:var(--head);font-size:13px}
@@ -1264,18 +1264,23 @@ const meter = {
   },
   draw(g, w, h, d) {
     if (!this.ch.length) this.reset(2);
-    const n = this.ch.length, scaleW = 26 * d, top = 24 * d, foot = 62 * d;
+    const n = this.ch.length, scaleW = 42 * d, top = 26 * d, foot = 66 * d;
     const barsH = h - top - foot, col = (w - scaleW) / n, bw = Math.min(col - 6 * d, 34 * d);
     const yOf = (v) => top + Math.max(0, Math.min(1, toDb(v) / FLOOR)) * barsH;
     const amp = (db) => 10 ** (db / 20);
     g.textBaseline = 'middle';
     g.textAlign = 'right';
-    g.font = `${10 * d}px system-ui`;
-    g.fillStyle = '#8d95a3';
-    for (const v of [0, -3, -6, -9, -12, -18, -24, -30, -36, -48, -60]) {
+    g.font = `600 ${14 * d}px system-ui`;
+    const marks = [0, -3, -6, -12, -20, -24, -40, -60];
+    let used = -Infinity;
+    for (const v of marks) { // se lo spazio è poco si salta il numero che si accavallerebbe
       const y = yOf(amp(v));
-      if (barsH < 300 * d && (v === -3 || v === -9)) continue;
-      g.fillText(String(v), scaleW - 5 * d, y);
+      if (y - used < 13 * d) continue;
+      used = y;
+      g.fillStyle = v >= -3 ? '#ff7a85' : v >= -12 ? '#f0dc6a' : '#dfe4ec';
+      g.fillText(v ? `−${-v}` : '0', scaleW - 9 * d, y);
+      g.fillStyle = '#6b7484';
+      g.fillRect(scaleW - 6 * d, y, 6 * d, d);
     }
     const grad = g.createLinearGradient(0, top + barsH, 0, top);
     for (const [at, color] of [[0, '#29c5ff'], [0.45, '#29c5ff'], [0.62, '#2bff88'], [0.8, '#ffe62b'], [0.93, '#ff3d55'], [1, '#ff1744']]) grad.addColorStop(at, color);
@@ -1296,16 +1301,18 @@ const meter = {
       g.shadowBlur = 16 * d;
       g.fillRect(x + bw * 0.2, tip, bw * 0.6, top + barsH - tip);
       g.shadowBlur = 0;
+      g.fillStyle = 'rgba(0,0,0,.45)'; // tacche anche sopra le barre
+      for (const db of marks) g.fillRect(x, yOf(amp(db)), bw, d);
       g.fillStyle = '#5a96ff';
       if (v.mean > 0) g.fillRect(x - 2 * d, yOf(v.mean) - d, bw + 4 * d, 3 * d);
       g.fillStyle = '#fff';
       if (v.max > 0) g.fillRect(x, yOf(v.max) - d, bw, 2 * d);
       g.fillStyle = v.clip ? '#ff3b30' : '#343a44';
       g.fillRect(x, 6 * d, bw, 12 * d);
-      g.font = `${10 * d}px system-ui`;
+      g.font = `600 ${11.5 * d}px system-ui`;
       for (const [i, value, color] of [[0, v.max, '#fff'], [1, v.rms, '#4fd1a5'], [2, v.mean, '#5a96ff']]) {
         g.fillStyle = color;
-        g.fillText(fmtDb(value), x + bw / 2, top + barsH + (22 + i * 13) * d);
+        g.fillText(fmtDb(value), x + bw / 2, top + barsH + (24 + i * 15) * d);
       }
       g.fillStyle = '#8d95a3';
       g.fillText(n === 2 ? 'LR'[c] : String(c + 1), x + bw / 2, top + barsH + 8 * d);
@@ -1313,7 +1320,7 @@ const meter = {
     g.textAlign = 'right';
     for (const [i, label, color] of [[0, 'pk', '#fff'], [1, 'rms', '#4fd1a5'], [2, 'med', '#5a96ff']]) {
       g.fillStyle = color;
-      g.fillText(label, scaleW - 3 * d, top + barsH + (22 + i * 13) * d);
+      g.fillText(label, scaleW - 3 * d, top + barsH + (24 + i * 15) * d);
     }
     g.textAlign = 'left';
   },

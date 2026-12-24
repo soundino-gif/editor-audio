@@ -38,7 +38,24 @@ function fit(cv) {
   return [g, w, h, d];
 }
 
-const WAVE = { peak: '#29c5ff', body: [[1, '#2bff88'], [0.66, '#ffe62b'], [0.33, '#ff3d55']] };
+// Picchi azzurri che sfumano verso le punte; dentro, il livello medio passa
+// gradualmente da verde (bordo) a giallo, arancio e rosa al centro.
+function blend(stops, steps) {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return Array.from({ length: steps }, (_, k) => {
+    const part = 1 - k / steps;
+    let i = 0;
+    while (i < stops.length - 2 && part < stops[i + 1][0]) i++;
+    const [p0, c0] = stops[i], [p1, c1] = stops[i + 1];
+    const t = Math.max(0, Math.min(1, (p0 - part) / (p0 - p1))), a = rgb(c0), b = rgb(c1);
+    return [part, `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * t))})`];
+  });
+}
+const WAVE = {
+  peak: '#3db4e6',
+  edge: [[1, 0.35], [0.9, 0.55], [0.8, 1]], // altezza e opacità delle punte
+  body: blend([[1, '#43c4c4'], [0.8, '#5ccf9a'], [0.55, '#cfd27c'], [0.35, '#dea36f'], [0.1, '#cf6f7e']], 12),
+};
 
 function drawWave(g, w, top, h, c, a, b) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
@@ -61,8 +78,12 @@ function drawWave(g, w, top, h, c, a, b) {
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
     const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
-    g.fillStyle = WAVE.peak; // picchi: azzurro
-    g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    g.fillStyle = WAVE.peak; // picchi: azzurro, più trasparente in punta
+    for (const [part, alpha] of WAVE.edge) {
+      g.globalAlpha = alpha;
+      g.fillRect(x, mid - (mid - y1) * part, 1, Math.max(1, (y2 - y1) * part));
+    }
+    g.globalAlpha = 1;
     // dentro, il livello medio: verde, poi giallo, poi rosso al centro
     const rms = Math.min(1, rmsRange(doc.segs, c, from, to)) * amp;
     for (const [part, color] of WAVE.body) {
@@ -226,11 +247,18 @@ over.addEventListener('pointermove', scrub);
 // ---------- ascolto ----------
 
 function context(rate) {
-  if (ctx && ctx.wanted === rate) return ctx;
+  // un contesto interrotto dal sistema non riparte in modo affidabile: se ne crea uno nuovo
+  if (ctx && ctx.wanted === rate && ctx.state === 'running') return ctx;
   ctx?.close();
   try { ctx = new AudioContext({ sampleRate: rate }); }
   catch { ctx = new AudioContext(); }
   ctx.wanted = rate;
+  const made = ctx;
+  let ran = false;
+  made.onstatechange = () => {
+    if (made.state === 'running') ran = true;
+    else if (ran && made === ctx && playing) pause(); // telefonata, altra app, ecc.
+  };
   return ctx;
 }
 
@@ -310,6 +338,16 @@ function play() {
   refresh();
   tick();
 }
+
+// Uscendo dall'app si mette in pausa e si libera l'audio; la registrazione viene conservata.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  if (playing) pause();
+  if (recording) finishRecording();
+  else if (input) monitor();
+  ctx?.close();
+  ctx = null;
+});
 
 // ---------- registrazione ----------
 

@@ -47,6 +47,10 @@ dialog label{display:flex;gap:10px;align-items:center}
 dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
+.tools{gap:4px;padding:8px}
+.tools i{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
+.tool{width:58px;height:58px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
+.tool svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -66,6 +70,10 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
+  <select id="recRate" aria-label="Frequenza di registrazione">
+    <option value="">Rec: automatica</option><option value="44100">Rec 44,1 kHz</option><option value="48000">Rec 48 kHz</option>
+    <option value="88200">Rec 88,2 kHz</option><option value="96000">Rec 96 kHz</option><option value="176400">Rec 176,4 kHz</option><option value="192000">Rec 192 kHz</option>
+  </select>
   <span class="grow"></span>
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
@@ -81,32 +89,26 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 </div>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
-<div class="bar">
-  <button id="undo" data-need="undo">↶ Annulla</button>
-  <button id="redo" data-need="redo">↷ Ripeti</button>
-  <span class="gap"></span>
-  <button id="cut" data-need="sel">Taglia</button>
-  <button id="copy" data-need="sel">Copia</button>
-  <button id="paste" data-need="clip">Incolla</button>
-  <span class="gap"></span>
-  <select class="menu" aria-label="Menu Modifica" data-need="doc">
-    <option value="">Modifica</option>
-    <option value="all">Seleziona tutto</option>
-    <option value="del" data-need="sel">Elimina selezione</option>
-    <option value="trim" data-need="sel">Rifila alla selezione</option>
-    <option value="silence" data-need="sel">Silenzia selezione</option>
-    <option value="reverse" data-need="sel">Inverti selezione</option>
-  </select>
-  <select class="menu" aria-label="Menu Livelli">
-    <option value="">Livelli</option>
-    <option value="normalize">Normalizza…</option>
-    <option value="gain">Volume…</option>
-  </select>
-  <select class="menu" aria-label="Menu Dissolvenze">
-    <option value="">Dissolvenze</option>
-    <option value="fadeIn">Fade in…</option>
-    <option value="fadeOut">Fade out…</option>
-  </select>
+<div class="bar tools">
+  <button class="tool" id="undo" data-need="undo" title="Annulla" aria-label="Annulla"><svg viewBox="0 0 24 24"><path d="M9 7L4 11l5 4M4 11h10a5 5 0 010 10h-3"/></svg><span>Annulla</span></button>
+  <button class="tool" id="redo" data-need="redo" title="Ripeti" aria-label="Ripeti"><svg viewBox="0 0 24 24"><path d="M15 7l5 4-5 4M20 11H10a5 5 0 000 10h3"/></svg><span>Ripeti</span></button>
+  <i></i>
+  <button class="tool" id="cut" data-need="sel" title="Taglia" aria-label="Taglia"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.5 16L17 4M16.500 16L7 4"/></svg><span>Taglia</span></button>
+  <button class="tool" id="copy" data-need="sel" title="Copia" aria-label="Copia"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 00-2-2H6a2 2 0 00-2 2v9a2 2 0 002 2h2"/></svg><span>Copia</span></button>
+  <button class="tool" id="paste" data-need="clip" title="Incolla" aria-label="Incolla"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h6"/></svg><span>Incolla</span></button>
+  <button class="tool" id="del" data-need="sel" title="Elimina" aria-label="Elimina"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Elimina</span></button>
+  <button class="tool" id="trim" data-need="sel" title="Rifila" aria-label="Rifila"><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Rifila</span></button>
+  <button class="tool" id="all" data-need="doc" title="Seleziona tutto" aria-label="Seleziona tutto"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="4 3"/><path d="M9 12h6"/></svg><span>Tutto</span></button>
+  <i></i>
+  <button class="tool" id="normalize" data-need="doc" title="Normalizza" aria-label="Normalizza"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 20h18M7 9v6M12 5v14M17 8v8"/></svg><span>Normal.</span></button>
+  <button class="tool" id="gain" data-need="doc" title="Volume" aria-label="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6a8 8 0 010 12"/></svg><span>Volume</span></button>
+  <button class="tool" id="dcOffset" data-need="doc" title="Rimuovi DC offset" aria-label="Rimuovi DC offset"><svg viewBox="0 0 24 24"><path d="M3 17h18M3 9c2-5 4-5 6 0s4 5 6 0 4-5 6 0M12 14v7M9.500 18.500L12 21l2.500-2.500"/></svg><span>DC off.</span></button>
+  <button class="tool" id="invert" data-need="doc" title="Inversione di fase" aria-label="Inversione di fase"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M5 21L19 3"/></svg><span>Fase</span></button>
+  <i></i>
+  <button class="tool" id="fadeIn" data-need="doc" title="Fade in" aria-label="Fade in"><svg viewBox="0 0 24 24"><path d="M3 20L21 4v16z"/></svg><span>Fade in</span></button>
+  <button class="tool" id="fadeOut" data-need="doc" title="Fade out" aria-label="Fade out"><svg viewBox="0 0 24 24"><path d="M3 4l18 16H3z"/></svg><span>Fade out</span></button>
+  <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
+  <button class="tool" id="reverse" data-need="sel" title="Riproduci al contrario" aria-label="Riproduci al contrario"><svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg><span>Rovescia</span></button>
 </div>
 <dialog id="dlg">
   <form method="dialog">

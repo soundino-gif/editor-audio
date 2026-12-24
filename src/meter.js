@@ -51,17 +51,24 @@ const meter = {
       g.fillText(String(v), scaleW - 5 * d, y);
     }
     const grad = g.createLinearGradient(0, top + barsH, 0, top);
-    for (const [at, color] of [[0, '#1fae8a'], [0.7, '#4fd1a5'], [0.8, '#ffd24d'], [0.93, '#ffb03a'], [0.97, '#ff5d5d'], [1, '#ff5d5d']]) grad.addColorStop(at, color);
+    for (const [at, color] of [[0, '#29c5ff'], [0.45, '#29c5ff'], [0.62, '#2bff88'], [0.8, '#ffe62b'], [0.93, '#ff3d55'], [1, '#ff1744']]) grad.addColorStop(at, color);
     g.textAlign = 'center';
     this.values().forEach((v, c) => {
       const m = this.ch[c], x = scaleW + c * col + (col - bw) / 2;
       g.fillStyle = '#0d0f12';
       g.fillRect(x, top, bw, barsH);
+      // scala spenta sempre visibile, barra accesa con alone
       g.fillStyle = grad;
-      g.globalAlpha = 0.45;
+      g.globalAlpha = 0.14;
+      g.fillRect(x, top, bw, barsH);
+      g.globalAlpha = 0.75;
       g.fillRect(x, yOf(m.peak), bw, top + barsH - yOf(m.peak));
       g.globalAlpha = 1;
-      g.fillRect(x + bw * 0.2, yOf(v.rms), bw * 0.6, top + barsH - yOf(v.rms));
+      const tip = yOf(v.rms);
+      g.shadowColor = v.rms > amp(-6) ? '#ff3d55' : v.rms > amp(-14) ? '#ffe62b' : v.rms > amp(-30) ? '#2bff88' : '#29c5ff';
+      g.shadowBlur = 16 * d;
+      g.fillRect(x + bw * 0.2, tip, bw * 0.6, top + barsH - tip);
+      g.shadowBlur = 0;
       g.fillStyle = '#5a96ff';
       if (v.mean > 0) g.fillRect(x - 2 * d, yOf(v.mean) - d, bw + 4 * d, 3 * d);
       g.fillStyle = '#fff';

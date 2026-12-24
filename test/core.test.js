@@ -111,3 +111,15 @@ test('curve di fade e ZIP', () => {
   const got = execFileSync('python3', ['-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;sys.stdout.buffer.write(z.read("prova è.flac"))', z]);
   assert.deepStrictEqual(new Uint8Array(got), data);
 });
+
+test('DC offset, inversione di fase, livello medio', () => {
+  const x = Float32Array.from({ length: 1000 }, (_, i) => 0.25 + (i % 2 ? 0.5 : -0.5));
+  const d = [x.slice()];
+  core.effects.dcOffset(d);
+  assert.ok(Math.abs(d[0].reduce((a, b) => a + b, 0)) < 1e-6);
+  core.effects.invert(d);
+  assert.strictEqual(d[0][0], 0.5);
+  const segs = [{ buf: core.makeBuf([x]), start: 0, len: 1000 }];
+  const direct = Math.sqrt(x.slice(3, 900).reduce((a, v) => a + v * v, 0) / 897);
+  assert.ok(Math.abs(core.rmsRange(segs, 0, 3, 900) - direct) < 1e-9);
+});

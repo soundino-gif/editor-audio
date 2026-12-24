@@ -29,7 +29,7 @@ class Recorder extends AudioWorkletProcessor {
 }
 registerProcessor('recorder', Recorder);`;
 
-async function startRecorder(onData) {
+async function startRecorder(onData, wanted) {
   if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
   // niente elaborazioni "da telefonata" sul segnale
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -38,7 +38,7 @@ async function startRecorder(onData) {
   let ac;
   try {
     const track = stream.getAudioTracks()[0];
-    ac = new AudioContext();
+    ac = wanted ? new AudioContext({ sampleRate: wanted }) : new AudioContext();
     await ac.resume();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ac.audioWorklet.addModule(url);
@@ -58,6 +58,7 @@ async function startRecorder(onData) {
     source.connect(node).connect(mute).connect(ac.destination);
     return {
       rate: ac.sampleRate,
+      deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
       async stop() {
         await new Promise((r) => { done = r; node.port.postMessage('stop'); setTimeout(r, 500); });

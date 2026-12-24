@@ -36,16 +36,16 @@ function fit(cv) {
   return [g, w, h, d];
 }
 
+const WAVE = { peak: '#29c5ff', body: [[1, '#2bff88'], [0.66, '#ffe62b'], [0.33, '#ff3d55']] };
+
 function drawWave(g, w, top, h, c, a, b) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
-  const ink = g.createLinearGradient(0, top, 0, top + h);
-  ink.addColorStop(0, '#8ef0d0'); ink.addColorStop(0.5, '#2fbf95'); ink.addColorStop(1, '#8ef0d0');
-  g.fillStyle = ink;
+  g.fillStyle = WAVE.peak;
   if (per < 0.25) { // zoom al campione: ogni valore è un punto
     const x = (n) => ((n - a) / (b - a)) * w, r = Math.min(5, x(a + 1) / 5);
-    g.strokeStyle = '#4fd1a5';
+    g.strokeStyle = WAVE.peak;
     g.lineWidth = 1.5;
     for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
       const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
@@ -59,8 +59,15 @@ function drawWave(g, w, top, h, c, a, b) {
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
     const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
+    g.fillStyle = WAVE.peak; // picchi: azzurro
     g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
-    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = ink; }
+    // dentro, il livello medio: verde, poi giallo, poi rosso al centro
+    const rms = Math.min(1, rmsRange(doc.segs, c, from, to)) * amp;
+    for (const [part, color] of WAVE.body) {
+      const top1 = Math.max(y1, mid - rms * part), bottom = Math.min(y2, mid + rms * part);
+      if (bottom > top1) { g.fillStyle = color; g.fillRect(x, top1, 1, bottom - top1); }
+    }
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
   }
 }
 
@@ -98,13 +105,13 @@ function refresh() {
   const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
   if (recording) for (const k in need) need[k] = false;
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
-  for (const m of document.querySelectorAll('.menu')) m.disabled = !need.doc;
   $('file').disabled = !!recording;
   $('open').classList.toggle('off', !!recording);
   $('play').disabled = !need.doc || !!playing;
   $('pause').disabled = !playing;
   $('stop').disabled = !playing && !paused && !recording;
   $('rec').classList.toggle('on', !!recording);
+  $('recRate').disabled = !!recording;
   $('empty').style.display = doc || recording ? 'none' : '';
   if (doc) {
     $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
@@ -305,9 +312,11 @@ async function record() {
       frames += data[0].length;
       $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       drawMeter();
-    });
+    }, Number($('recRate').value) || undefined);
     recording = r;
-    say(`● Registro: ${r.rate} Hz, 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
+    const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
+      : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
+    say(`● Registro: ${r.rate} Hz (${device}), 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
   } catch (e) {
     console.error(e);
     recording = null;
@@ -507,23 +516,14 @@ const actions = {
   trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]]),
   silence: () => apply('silence'),
   reverse: () => apply('reverse'),
+  invert: () => apply('invert'),
+  dcOffset: () => apply('dcOffset'),
   fadeIn: () => ask('fadeIn', 'Fade in'),
   fadeOut: () => ask('fadeOut', 'Fade out'),
   normalize: () => ask('normalize', 'Normalizza', 'Picco massimo', -0.1),
   gain: () => ask('gain', 'Volume', 'Variazione', -3),
 };
 for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
-
-for (const menu of document.querySelectorAll('.menu')) {
-  menu.addEventListener('pointerdown', () => {
-    for (const o of menu.options) if (o.dataset.need) o.disabled = !hasSel();
-  });
-  menu.addEventListener('change', () => {
-    const name = menu.value;
-    menu.value = '';
-    if (name && !(menu.querySelector(`[value="${name}"]`).dataset.need && !hasSel())) actions[name]();
-  });
-}
 
 // ---------- finestra dei parametri ----------
 

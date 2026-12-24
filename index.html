@@ -47,6 +47,10 @@ dialog label{display:flex;gap:10px;align-items:center}
 dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
+.tools{gap:4px;padding:8px}
+.tools i{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
+.tool{width:58px;height:58px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
+.tool svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -66,6 +70,10 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
+  <select id="recRate" aria-label="Frequenza di registrazione">
+    <option value="">Rec: automatica</option><option value="44100">Rec 44,1 kHz</option><option value="48000">Rec 48 kHz</option>
+    <option value="88200">Rec 88,2 kHz</option><option value="96000">Rec 96 kHz</option><option value="176400">Rec 176,4 kHz</option><option value="192000">Rec 192 kHz</option>
+  </select>
   <span class="grow"></span>
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
@@ -81,32 +89,26 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 </div>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
-<div class="bar">
-  <button id="undo" data-need="undo">↶ Annulla</button>
-  <button id="redo" data-need="redo">↷ Ripeti</button>
-  <span class="gap"></span>
-  <button id="cut" data-need="sel">Taglia</button>
-  <button id="copy" data-need="sel">Copia</button>
-  <button id="paste" data-need="clip">Incolla</button>
-  <span class="gap"></span>
-  <select class="menu" aria-label="Menu Modifica" data-need="doc">
-    <option value="">Modifica</option>
-    <option value="all">Seleziona tutto</option>
-    <option value="del" data-need="sel">Elimina selezione</option>
-    <option value="trim" data-need="sel">Rifila alla selezione</option>
-    <option value="silence" data-need="sel">Silenzia selezione</option>
-    <option value="reverse" data-need="sel">Inverti selezione</option>
-  </select>
-  <select class="menu" aria-label="Menu Livelli">
-    <option value="">Livelli</option>
-    <option value="normalize">Normalizza…</option>
-    <option value="gain">Volume…</option>
-  </select>
-  <select class="menu" aria-label="Menu Dissolvenze">
-    <option value="">Dissolvenze</option>
-    <option value="fadeIn">Fade in…</option>
-    <option value="fadeOut">Fade out…</option>
-  </select>
+<div class="bar tools">
+  <button class="tool" id="undo" data-need="undo" title="Annulla" aria-label="Annulla"><svg viewBox="0 0 24 24"><path d="M9 7L4 11l5 4M4 11h10a5 5 0 010 10h-3"/></svg><span>Annulla</span></button>
+  <button class="tool" id="redo" data-need="redo" title="Ripeti" aria-label="Ripeti"><svg viewBox="0 0 24 24"><path d="M15 7l5 4-5 4M20 11H10a5 5 0 000 10h3"/></svg><span>Ripeti</span></button>
+  <i></i>
+  <button class="tool" id="cut" data-need="sel" title="Taglia" aria-label="Taglia"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.5 16L17 4M16.500 16L7 4"/></svg><span>Taglia</span></button>
+  <button class="tool" id="copy" data-need="sel" title="Copia" aria-label="Copia"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 00-2-2H6a2 2 0 00-2 2v9a2 2 0 002 2h2"/></svg><span>Copia</span></button>
+  <button class="tool" id="paste" data-need="clip" title="Incolla" aria-label="Incolla"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h6"/></svg><span>Incolla</span></button>
+  <button class="tool" id="del" data-need="sel" title="Elimina" aria-label="Elimina"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Elimina</span></button>
+  <button class="tool" id="trim" data-need="sel" title="Rifila" aria-label="Rifila"><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Rifila</span></button>
+  <button class="tool" id="all" data-need="doc" title="Seleziona tutto" aria-label="Seleziona tutto"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="4 3"/><path d="M9 12h6"/></svg><span>Tutto</span></button>
+  <i></i>
+  <button class="tool" id="normalize" data-need="doc" title="Normalizza" aria-label="Normalizza"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 20h18M7 9v6M12 5v14M17 8v8"/></svg><span>Normal.</span></button>
+  <button class="tool" id="gain" data-need="doc" title="Volume" aria-label="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6a8 8 0 010 12"/></svg><span>Volume</span></button>
+  <button class="tool" id="dcOffset" data-need="doc" title="Rimuovi DC offset" aria-label="Rimuovi DC offset"><svg viewBox="0 0 24 24"><path d="M3 17h18M3 9c2-5 4-5 6 0s4 5 6 0 4-5 6 0M12 14v7M9.500 18.500L12 21l2.500-2.500"/></svg><span>DC off.</span></button>
+  <button class="tool" id="invert" data-need="doc" title="Inversione di fase" aria-label="Inversione di fase"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M5 21L19 3"/></svg><span>Fase</span></button>
+  <i></i>
+  <button class="tool" id="fadeIn" data-need="doc" title="Fade in" aria-label="Fade in"><svg viewBox="0 0 24 24"><path d="M3 20L21 4v16z"/></svg><span>Fade in</span></button>
+  <button class="tool" id="fadeOut" data-need="doc" title="Fade out" aria-label="Fade out"><svg viewBox="0 0 24 24"><path d="M3 4l18 16H3z"/></svg><span>Fade out</span></button>
+  <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
+  <button class="tool" id="reverse" data-need="sel" title="Riproduci al contrario" aria-label="Riproduci al contrario"><svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg><span>Rovescia</span></button>
 </div>
 <dialog id="dlg">
   <form method="dialog">
@@ -667,7 +669,13 @@ function makeBuf(ch) {
     }
     return p;
   });
-  return { ch, peaks };
+  // somma dei quadrati per blocco, per disegnare il livello medio
+  const energy = ch.map((x) => {
+    const e = new Float64Array(Math.ceil(n / PEAK));
+    for (let i = 0; i < n; i++) e[(i / PEAK) | 0] += x[i] * x[i];
+    return e;
+  });
+  return { ch, peaks, energy };
 }
 
 const lengthOf = (segs) => segs.reduce((n, s) => n + s.len, 0);
@@ -722,6 +730,15 @@ const effects = {
   fadeOut(ch, curve = 'linear') { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= x.length > 1 ? CURVES[curve](1 - i / (x.length - 1)) : 0; },
   reverse(ch) { for (const x of ch) x.reverse(); },
   silence(ch) { for (const x of ch) x.fill(0); },
+  invert(ch) { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] = -x[i]; },
+  dcOffset(ch) { // toglie il valore medio, canale per canale
+    for (const x of ch) {
+      let sum = 0;
+      for (let i = 0; i < x.length; i++) sum += x[i];
+      const mean = sum / x.length;
+      for (let i = 0; i < x.length; i++) x[i] -= mean;
+    }
+  },
 };
 
 // Minimo e massimo del canale c tra i campioni a e b del documento.
@@ -749,8 +766,26 @@ function range(segs, c, a, b) {
   return lo <= hi ? [lo, hi] : [0, 0];
 }
 
+// Livello medio (RMS) del canale c tra i campioni a e b del documento.
+function rmsRange(segs, c, a, b) {
+  let sum = 0, count = 0, t = 0;
+  for (const s of segs) {
+    let i = s.start + Math.max(a, t) - t;
+    const stop = s.start + Math.min(b, t + s.len) - t;
+    t += s.len;
+    const x = s.buf.ch[c], e = s.buf.energy[c];
+    if (stop > i) count += stop - i;
+    while (i < stop) {
+      if (i % PEAK === 0 && i + PEAK <= stop) { sum += e[i / PEAK]; i += PEAK; }
+      else { sum += x[i] * x[i]; i++; }
+    }
+    if (t >= b) break;
+  }
+  return count ? Math.sqrt(sum / count) : 0;
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, peakOf };
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }
 </script>
 <script>
@@ -807,17 +842,24 @@ const meter = {
       g.fillText(String(v), scaleW - 5 * d, y);
     }
     const grad = g.createLinearGradient(0, top + barsH, 0, top);
-    for (const [at, color] of [[0, '#1fae8a'], [0.7, '#4fd1a5'], [0.8, '#ffd24d'], [0.93, '#ffb03a'], [0.97, '#ff5d5d'], [1, '#ff5d5d']]) grad.addColorStop(at, color);
+    for (const [at, color] of [[0, '#29c5ff'], [0.45, '#29c5ff'], [0.62, '#2bff88'], [0.8, '#ffe62b'], [0.93, '#ff3d55'], [1, '#ff1744']]) grad.addColorStop(at, color);
     g.textAlign = 'center';
     this.values().forEach((v, c) => {
       const m = this.ch[c], x = scaleW + c * col + (col - bw) / 2;
       g.fillStyle = '#0d0f12';
       g.fillRect(x, top, bw, barsH);
+      // scala spenta sempre visibile, barra accesa con alone
       g.fillStyle = grad;
-      g.globalAlpha = 0.45;
+      g.globalAlpha = 0.14;
+      g.fillRect(x, top, bw, barsH);
+      g.globalAlpha = 0.75;
       g.fillRect(x, yOf(m.peak), bw, top + barsH - yOf(m.peak));
       g.globalAlpha = 1;
-      g.fillRect(x + bw * 0.2, yOf(v.rms), bw * 0.6, top + barsH - yOf(v.rms));
+      const tip = yOf(v.rms);
+      g.shadowColor = v.rms > amp(-6) ? '#ff3d55' : v.rms > amp(-14) ? '#ffe62b' : v.rms > amp(-30) ? '#2bff88' : '#29c5ff';
+      g.shadowBlur = 16 * d;
+      g.fillRect(x + bw * 0.2, tip, bw * 0.6, top + barsH - tip);
+      g.shadowBlur = 0;
       g.fillStyle = '#5a96ff';
       if (v.mean > 0) g.fillRect(x - 2 * d, yOf(v.mean) - d, bw + 4 * d, 3 * d);
       g.fillStyle = '#fff';
@@ -873,7 +915,7 @@ class Recorder extends AudioWorkletProcessor {
 }
 registerProcessor('recorder', Recorder);`;
 
-async function startRecorder(onData) {
+async function startRecorder(onData, wanted) {
   if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
   // niente elaborazioni "da telefonata" sul segnale
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -882,7 +924,7 @@ async function startRecorder(onData) {
   let ac;
   try {
     const track = stream.getAudioTracks()[0];
-    ac = new AudioContext();
+    ac = wanted ? new AudioContext({ sampleRate: wanted }) : new AudioContext();
     await ac.resume();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ac.audioWorklet.addModule(url);
@@ -902,6 +944,7 @@ async function startRecorder(onData) {
     source.connect(node).connect(mute).connect(ac.destination);
     return {
       rate: ac.sampleRate,
+      deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
       async stop() {
         await new Promise((r) => { done = r; node.port.postMessage('stop'); setTimeout(r, 500); });
@@ -962,16 +1005,16 @@ function fit(cv) {
   return [g, w, h, d];
 }
 
+const WAVE = { peak: '#29c5ff', body: [[1, '#2bff88'], [0.66, '#ffe62b'], [0.33, '#ff3d55']] };
+
 function drawWave(g, w, top, h, c, a, b) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
-  const ink = g.createLinearGradient(0, top, 0, top + h);
-  ink.addColorStop(0, '#8ef0d0'); ink.addColorStop(0.5, '#2fbf95'); ink.addColorStop(1, '#8ef0d0');
-  g.fillStyle = ink;
+  g.fillStyle = WAVE.peak;
   if (per < 0.25) { // zoom al campione: ogni valore è un punto
     const x = (n) => ((n - a) / (b - a)) * w, r = Math.min(5, x(a + 1) / 5);
-    g.strokeStyle = '#4fd1a5';
+    g.strokeStyle = WAVE.peak;
     g.lineWidth = 1.5;
     for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
       const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
@@ -985,8 +1028,15 @@ function drawWave(g, w, top, h, c, a, b) {
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
     const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
+    g.fillStyle = WAVE.peak; // picchi: azzurro
     g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
-    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = ink; }
+    // dentro, il livello medio: verde, poi giallo, poi rosso al centro
+    const rms = Math.min(1, rmsRange(doc.segs, c, from, to)) * amp;
+    for (const [part, color] of WAVE.body) {
+      const top1 = Math.max(y1, mid - rms * part), bottom = Math.min(y2, mid + rms * part);
+      if (bottom > top1) { g.fillStyle = color; g.fillRect(x, top1, 1, bottom - top1); }
+    }
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
   }
 }
 
@@ -1024,13 +1074,13 @@ function refresh() {
   const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
   if (recording) for (const k in need) need[k] = false;
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
-  for (const m of document.querySelectorAll('.menu')) m.disabled = !need.doc;
   $('file').disabled = !!recording;
   $('open').classList.toggle('off', !!recording);
   $('play').disabled = !need.doc || !!playing;
   $('pause').disabled = !playing;
   $('stop').disabled = !playing && !paused && !recording;
   $('rec').classList.toggle('on', !!recording);
+  $('recRate').disabled = !!recording;
   $('empty').style.display = doc || recording ? 'none' : '';
   if (doc) {
     $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
@@ -1231,9 +1281,11 @@ async function record() {
       frames += data[0].length;
       $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       drawMeter();
-    });
+    }, Number($('recRate').value) || undefined);
     recording = r;
-    say(`● Registro: ${r.rate} Hz, 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
+    const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
+      : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
+    say(`● Registro: ${r.rate} Hz (${device}), 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
   } catch (e) {
     console.error(e);
     recording = null;
@@ -1433,23 +1485,14 @@ const actions = {
   trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]]),
   silence: () => apply('silence'),
   reverse: () => apply('reverse'),
+  invert: () => apply('invert'),
+  dcOffset: () => apply('dcOffset'),
   fadeIn: () => ask('fadeIn', 'Fade in'),
   fadeOut: () => ask('fadeOut', 'Fade out'),
   normalize: () => ask('normalize', 'Normalizza', 'Picco massimo', -0.1),
   gain: () => ask('gain', 'Volume', 'Variazione', -3),
 };
 for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
-
-for (const menu of document.querySelectorAll('.menu')) {
-  menu.addEventListener('pointerdown', () => {
-    for (const o of menu.options) if (o.dataset.need) o.disabled = !hasSel();
-  });
-  menu.addEventListener('change', () => {
-    const name = menu.value;
-    menu.value = '';
-    if (name && !(menu.querySelector(`[value="${name}"]`).dataset.need && !hasSel())) actions[name]();
-  });
-}
 
 // ---------- finestra dei parametri ----------
 

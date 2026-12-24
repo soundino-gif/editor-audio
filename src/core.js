@@ -541,7 +541,13 @@ function makeBuf(ch) {
     }
     return p;
   });
-  return { ch, peaks };
+  // somma dei quadrati per blocco, per disegnare il livello medio
+  const energy = ch.map((x) => {
+    const e = new Float64Array(Math.ceil(n / PEAK));
+    for (let i = 0; i < n; i++) e[(i / PEAK) | 0] += x[i] * x[i];
+    return e;
+  });
+  return { ch, peaks, energy };
 }
 
 const lengthOf = (segs) => segs.reduce((n, s) => n + s.len, 0);
@@ -596,6 +602,15 @@ const effects = {
   fadeOut(ch, curve = 'linear') { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= x.length > 1 ? CURVES[curve](1 - i / (x.length - 1)) : 0; },
   reverse(ch) { for (const x of ch) x.reverse(); },
   silence(ch) { for (const x of ch) x.fill(0); },
+  invert(ch) { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] = -x[i]; },
+  dcOffset(ch) { // toglie il valore medio, canale per canale
+    for (const x of ch) {
+      let sum = 0;
+      for (let i = 0; i < x.length; i++) sum += x[i];
+      const mean = sum / x.length;
+      for (let i = 0; i < x.length; i++) x[i] -= mean;
+    }
+  },
 };
 
 // Minimo e massimo del canale c tra i campioni a e b del documento.
@@ -623,6 +638,24 @@ function range(segs, c, a, b) {
   return lo <= hi ? [lo, hi] : [0, 0];
 }
 
+// Livello medio (RMS) del canale c tra i campioni a e b del documento.
+function rmsRange(segs, c, a, b) {
+  let sum = 0, count = 0, t = 0;
+  for (const s of segs) {
+    let i = s.start + Math.max(a, t) - t;
+    const stop = s.start + Math.min(b, t + s.len) - t;
+    t += s.len;
+    const x = s.buf.ch[c], e = s.buf.energy[c];
+    if (stop > i) count += stop - i;
+    while (i < stop) {
+      if (i % PEAK === 0 && i + PEAK <= stop) { sum += e[i / PEAK]; i += PEAK; }
+      else { sum += x[i] * x[i]; i++; }
+    }
+    if (t >= b) break;
+  }
+  return count ? Math.sqrt(sum / count) : 0;
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, peakOf };
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }

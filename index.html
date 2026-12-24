@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Editor audio</title>
+<meta name="claude:search" content="Editor audio nel browser: si apre un file, si vede la forma d'onda, si seleziona, si taglia, si incolla e si applicano dissolvenze e normalizzazione, poi si esporta in WAV. Pensato per il tocco su tablet.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Editor audio">
+<meta name="theme-color" content="#20242b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:dark;--bg:#15171b;--panel:#20242b;--line:#343a44;--text:#e8eaee;--dim:#8d95a3;--wave:#4fd1a5;--sel:rgba(90,150,255,.28);--head:#ffcc4d;--accent:#5a96ff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none}
+body{background:var(--bg);color:var(--text);font:15px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:var(--panel);align-items:center}
+button,select,.btn{font:inherit;color:var(--text);background:#2c323c;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:0 13px;cursor:pointer;display:inline-flex;align-items:center}
+button:disabled,.off{opacity:.38;pointer-events:none}
+button.on,.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.gap{width:10px}
+.grow{flex:1}
+#info{color:var(--dim);padding:6px 12px;font-size:13px}
+#main{flex:1;min-height:0;position:relative}
+canvas{display:block;width:100%;touch-action:none}
+#wave{height:100%}
+#over{height:52px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
+#times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#times b{color:var(--text);font-weight:600}
+#msg{min-height:22px;padding:0 12px 6px;color:var(--head);font-size:13px}
+input[type=file]{display:none}
+dialog{margin:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(370px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog form{display:flex;flex-direction:column;gap:14px}
+dialog h2{font-size:17px}
+dialog label{display:flex;gap:10px;align-items:center}
+dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
+dialog canvas{width:100%;background:var(--bg);border-radius:8px}
+.row{display:flex;justify-content:flex-end;gap:10px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <label class="btn primary">Apri<input id="file" type="file"></label>
+  <select id="fmt" aria-label="Formato di esportazione">
+    <optgroup label="WAV"><option value="wav-32f">WAV 32 bit float</option><option value="wav-24">WAV 24 bit</option><option value="wav-16">WAV 16 bit</option></optgroup>
+    <optgroup label="AIFF (.aif)"><option value="aif-32f">AIF 32 bit float</option><option value="aif-24">AIF 24 bit</option><option value="aif-16">AIF 16 bit</option></optgroup>
+    <optgroup label="FLAC"><option value="flac-24">FLAC 24 bit</option><option value="flac-16">FLAC 16 bit</option></optgroup>
+  </select>
+  <button id="export" data-need="doc">Esporta</button>
+  <span class="gap"></span>
+  <button id="play" data-need="doc">▶︎ Ascolta</button>
+  <button id="loop" data-need="doc">Ciclo</button>
+  <span class="grow"></span>
+  <button id="zin" data-need="doc">Zoom +</button>
+  <button id="zout" data-need="doc">Zoom −</button>
+  <button id="zsel" data-need="sel">Zoom selezione</button>
+  <button id="zall" data-need="doc">Tutto</button>
+</div>
+<div id="info">Nessun file aperto</div>
+<canvas id="over"></canvas>
+<div id="main">
+  <canvas id="wave"></canvas>
+  <div id="empty">Tocca <b>&nbsp;Apri&nbsp;</b> per caricare un file WAV, AIFF, FLAC, MP3 o M4A.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
+</div>
+<div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
+<div id="msg" role="status"></div>
+<div class="bar">
+  <button id="undo" data-need="undo">↶ Annulla</button>
+  <button id="redo" data-need="redo">↷ Ripeti</button>
+  <span class="gap"></span>
+  <button id="cut" data-need="sel">Taglia</button>
+  <button id="copy" data-need="sel">Copia</button>
+  <button id="paste" data-need="clip">Incolla</button>
+  <span class="gap"></span>
+  <select class="menu" aria-label="Menu Modifica" data-need="doc">
+    <option value="">Modifica</option>
+    <option value="all">Seleziona tutto</option>
+    <option value="del" data-need="sel">Elimina selezione</option>
+    <option value="trim" data-need="sel">Rifila alla selezione</option>
+    <option value="silence" data-need="sel">Silenzia selezione</option>
+    <option value="reverse" data-need="sel">Inverti selezione</option>
+  </select>
+  <select class="menu" aria-label="Menu Livelli">
+    <option value="">Livelli</option>
+    <option value="normalize">Normalizza…</option>
+    <option value="gain">Volume…</option>
+  </select>
+  <select class="menu" aria-label="Menu Dissolvenze">
+    <option value="">Dissolvenze</option>
+    <option value="fadeIn">Fade in…</option>
+    <option value="fadeOut">Fade out…</option>
+  </select>
+</div>
+<dialog id="dlg">
+  <form method="dialog">
+    <h2 id="dTitle"></h2>
+    <label id="dCurveRow">Curva <select id="dCurve">
+      <option value="linear">Lineare</option>
+      <option value="log">Logaritmica (sale subito)</option>
+      <option value="exp">Esponenziale (sale tardi)</option>
+      <option value="s">A S (morbida)</option>
+      <option value="power">Potenza costante</option>
+    </select></label>
+    <canvas id="dGraph" width="320" height="160"></canvas>
+    <label id="dValueRow"><span id="dLabel"></span> <input id="dValue" type="number" step="0.1" inputmode="text"> dB</label>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<script>
+// Formati audio e montaggio. Nessuna dipendenza dal browser, così si prova con Node.
+// Un audio è { rate, bits, float, ch: [Float32Array, ...] }.
+
+// ---------- lettura ----------
+
+function ascii(u8, o, n) {
+  return String.fromCharCode(...u8.subarray(o, o + n));
+}
+
+function pcmToFloat(dv, off, frames, nch, bits, float, little) {
+  const bytes = bits / 8;
+  const ch = Array.from({ length: nch }, () => new Float32Array(frames));
+  for (let c = 0; c < nch; c++) {
+    const out = ch[c];
+    let p = off + c * bytes;
+    const step = bytes * nch;
+    for (let i = 0; i < frames; i++, p += step) {
+      if (float) out[i] = bytes === 4 ? dv.getFloat32(p, little) : dv.getFloat64(p, little);
+      else if (bits === 16) out[i] = dv.getInt16(p, little) / 32768;
+      else if (bits === 24) {
+        const b0 = dv.getUint8(p), b1 = dv.getUint8(p + 1), b2 = dv.getUint8(p + 2);
+        const v = little ? b0 | (b1 << 8) | (b2 << 16) : b2 | (b1 << 8) | (b0 << 16);
+        out[i] = ((v << 8) >> 8) / 8388608;
+      } else if (bits === 32) out[i] = dv.getInt32(p, little) / 2147483648;
+      else out[i] = little ? (dv.getUint8(p) - 128) / 128 : dv.getInt8(p) / 128; // 8 bit
+    }
+  }
+  return ch;
+}
+
+function checkPcm(nch, rate, bits, float) {
+  const ok = float ? bits === 32 || bits === 64 : [8, 16, 24, 32].includes(bits);
+  if (!ok || nch < 1 || nch > 32 || !(rate > 0)) throw new Error('Formato PCM non supportato');
+}
+
+function decodeWav(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let o = 12, fmt = null, data = null, data64 = null;
+  while (o + 8 <= u8.length) {
+    const id = ascii(u8, o, 4);
+    let size = dv.getUint32(o + 4, true);
+    if (id === 'ds64') data64 = Number(dv.getBigUint64(o + 16, true));
+    if (id === 'fmt ') {
+      let tag = dv.getUint16(o + 8, true);
+      if (tag === 0xfffe) tag = dv.getUint16(o + 32, true);
+      fmt = { tag, nch: dv.getUint16(o + 10, true), rate: dv.getUint32(o + 12, true), align: dv.getUint16(o + 20, true), bits: dv.getUint16(o + 22, true) };
+    }
+    if (id === 'data') {
+      if (size === 0xffffffff && data64 !== null) size = data64;
+      data = { off: o + 8, size: Math.min(size, u8.length - o - 8) };
+    }
+    o += 8 + size + (size & 1);
+  }
+  if (!fmt || !data) throw new Error('File WAV incompleto');
+  if (fmt.tag !== 1 && fmt.tag !== 3) throw new Error('WAV compresso non supportato');
+  const float = fmt.tag === 3;
+  const bits = (fmt.align / fmt.nch) * 8; // dimensione del contenitore
+  checkPcm(fmt.nch, fmt.rate, bits, float);
+  const frames = Math.floor(data.size / fmt.align);
+  return { rate: fmt.rate, bits, float, ch: pcmToFloat(dv, data.off, frames, fmt.nch, bits, float, true) };
+}
+
+function read80(dv, o) { // numero a 80 bit usato da AIFF per la frequenza
+  const exp = dv.getUint16(o) & 0x7fff;
+  const hi = dv.getUint32(o + 2), lo = dv.getUint32(o + 6);
+  return (hi * 2 ** 32 + lo) * 2 ** (exp - 16383 - 63);
+}
+
+function decodeAiff(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const aifc = ascii(u8, 8, 4) === 'AIFC';
+  let o = 12, com = null, data = null;
+  while (o + 8 <= u8.length) {
+    const id = ascii(u8, o, 4), size = dv.getUint32(o + 4);
+    if (id === 'COMM') {
+      com = { nch: dv.getUint16(o + 8), frames: dv.getUint32(o + 10), bits: dv.getUint16(o + 14), rate: read80(dv, o + 16), type: aifc ? ascii(u8, o + 26, 4) : 'NONE' };
+    }
+    if (id === 'SSND') {
+      const skip = dv.getUint32(o + 8);
+      data = { off: o + 16 + skip, size: Math.min(size - 8 - skip, u8.length - o - 16 - skip) };
+    }
+    o += 8 + size + (size & 1);
+  }
+  if (!com || !data) throw new Error('File AIFF incompleto');
+  const float = /^fl(32|64)$/i.test(com.type);
+  if (!float && !['NONE', 'sowt', 'twos', 'in24', 'in32'].includes(com.type)) throw new Error('AIFF compresso non supportato');
+  const bits = Math.ceil(com.bits / 8) * 8;
+  checkPcm(com.nch, com.rate, bits, float);
+  const frames = Math.min(com.frames, Math.floor(data.size / (com.nch * bits / 8)));
+  return { rate: com.rate, bits, float, ch: pcmToFloat(dv, data.off, frames, com.nch, bits, float, com.type === 'sowt') };
+}
+
+// ---------- FLAC ----------
+
+function decodeFlac(u8) {
+  let o = 4, info = null;
+  for (;;) {
+    if (o + 4 > u8.length) throw new Error('File FLAC incompleto');
+    const last = u8[o] & 0x80, type = u8[o] & 0x7f;
+    const len = (u8[o + 1] << 16) | (u8[o + 2] << 8) | u8[o + 3];
+    if (type === 0) {
+      const b = o + 4;
+      info = {
+        rate: (u8[b + 10] << 12) | (u8[b + 11] << 4) | (u8[b + 12] >> 4),
+        nch: ((u8[b + 12] >> 1) & 7) + 1,
+        bits: (((u8[b + 12] & 1) << 4) | (u8[b + 13] >> 4)) + 1,
+        total: (u8[b + 13] & 15) * 2 ** 32 + new DataView(u8.buffer, u8.byteOffset + b + 14, 4).getUint32(0),
+      };
+    }
+    o += 4 + len;
+    if (last) break;
+  }
+  if (!info) throw new Error('File FLAC senza intestazione');
+
+  let pos = o * 8;
+  const end = u8.length * 8;
+  const bit = () => {
+    const v = (u8[pos >>> 3] >>> (7 - (pos & 7))) & 1;
+    pos++;
+    return v;
+  };
+  // fino a 33 bit senza segno
+  const read = (n) => {
+    let v = 0;
+    while (n > 0) {
+      const avail = 8 - (pos % 8);
+      const take = n < avail ? n : avail;
+      v = v * (1 << take) + ((u8[Math.floor(pos / 8)] >>> (avail - take)) & ((1 << take) - 1));
+      pos += take;
+      n -= take;
+    }
+    return v;
+  };
+  const signed = (n) => {
+    if (n === 0) return 0;
+    const v = read(n);
+    return v >= 2 ** (n - 1) ? v - 2 ** n : v;
+  };
+
+  const FIXED = [[], [1], [2, -1], [3, -3, 1], [4, -6, 4, -1]];
+
+  function residual(buf, order, n) {
+    const method = read(2);
+    if (method > 1) throw new Error('FLAC non valido');
+    const pbits = method ? 5 : 4, escape = method ? 31 : 15;
+    const porder = read(4), parts = 1 << porder, psize = n >> porder;
+    let i = order;
+    for (let p = 0; p < parts; p++) {
+      const k = read(pbits);
+      const stop = (p + 1) * psize;
+      if (k === escape) {
+        const raw = read(5);
+        while (i < stop) buf[i++] = signed(raw);
+      } else {
+        const m = 2 ** k;
+        while (i < stop) {
+          let q = 0;
+          while (!bit()) {
+            q++;
+            if (pos > end) throw new Error('FLAC troncato');
+          }
+          const v = q * m + read(k);
+          buf[i++] = v % 2 ? -(v + 1) / 2 : v / 2;
+        }
+      }
+    }
+  }
+
+  function subframe(buf, n, bps) {
+    read(1);
+    const type = read(6);
+    let wasted = 0;
+    if (read(1)) {
+      wasted = 1;
+      while (!bit()) wasted++;
+      bps -= wasted;
+    }
+    if (type === 0) buf.fill(signed(bps), 0, n);
+    else if (type === 1) for (let i = 0; i < n; i++) buf[i] = signed(bps);
+    else {
+      let order, coef, shift = 0;
+      if (type >= 8 && type <= 12) order = type - 8;
+      else if (type >= 32) order = type - 31;
+      else throw new Error('FLAC non valido');
+      for (let i = 0; i < order; i++) buf[i] = signed(bps);
+      if (type >= 32) {
+        const prec = read(4) + 1;
+        shift = signed(5);
+        coef = [];
+        for (let i = 0; i < order; i++) coef.push(signed(prec));
+      } else coef = FIXED[order];
+      residual(buf, order, n);
+      const div = 2 ** shift;
+      for (let i = order; i < n; i++) {
+        let s = 0;
+        for (let j = 0; j < order; j++) s += coef[j] * buf[i - 1 - j];
+        buf[i] += Math.floor(s / div);
+      }
+    }
+    if (wasted) {
+      const m = 2 ** wasted;
+      for (let i = 0; i < n; i++) buf[i] *= m;
+    }
+  }
+
+  let cap = info.total || info.rate * 60;
+  let out = Array.from({ length: info.nch }, () => new Float32Array(cap));
+  let done = 0;
+  const tmp = Array.from({ length: info.nch }, () => new Float64Array(65536));
+
+  while (pos + 48 <= end && (!info.total || done < info.total)) {
+    if (read(14) !== 0x3ffe) {
+      if (done) break; // dati estranei in coda
+      throw new Error('FLAC non valido');
+    }
+    read(2);
+    const bsCode = read(4), srCode = read(4), assign = read(4), szCode = read(3);
+    read(1);
+    let first = read(8); // numero di trama, codificato come UTF-8
+    while (first & 0x80 && first & 0x40) {
+      read(8);
+      first = (first << 1) & 0xff;
+    }
+    let n;
+    if (bsCode === 1) n = 192;
+    else if (bsCode <= 5) n = 576 << (bsCode - 2);
+    else if (bsCode === 6) n = read(8) + 1;
+    else if (bsCode === 7) n = read(16) + 1;
+    else n = 256 << (bsCode - 8);
+    if (srCode === 12) read(8);
+    else if (srCode === 13 || srCode === 14) read(16);
+    read(8); // CRC-8
+    const bps = [info.bits, 8, 12, info.bits, 16, 20, 24, 32][szCode];
+    const nch = assign < 8 ? assign + 1 : 2;
+    if (nch !== info.nch) throw new Error('FLAC: numero di canali variabile');
+    for (let c = 0; c < nch; c++) {
+      const side = (assign === 8 && c === 1) || (assign === 9 && c === 0) || (assign === 10 && c === 1);
+      subframe(tmp[c], n, bps + (side ? 1 : 0));
+    }
+    const [a, b] = tmp;
+    if (assign === 8) for (let i = 0; i < n; i++) b[i] = a[i] - b[i];
+    else if (assign === 9) for (let i = 0; i < n; i++) a[i] += b[i];
+    else if (assign === 10) {
+      for (let i = 0; i < n; i++) {
+        const side = b[i];
+        const mid = a[i] * 2 + Math.abs(side % 2);
+        a[i] = (mid + side) / 2;
+        b[i] = (mid - side) / 2;
+      }
+    }
+    pos = Math.ceil(pos / 8) * 8 + 16; // allineamento e CRC-16
+    if (done + n > cap) {
+      cap = Math.max(cap * 2, done + n);
+      out = out.map((x) => { const y = new Float32Array(cap); y.set(x); return y; });
+    }
+    const scale = 1 / 2 ** (bps - 1);
+    for (let c = 0; c < nch; c++) for (let i = 0; i < n; i++) out[c][done + i] = tmp[c][i] * scale;
+    done += n;
+  }
+  if (!done) throw new Error('FLAC senza audio');
+  return { rate: info.rate, bits: info.bits, float: false, ch: out.map((x) => x.subarray(0, done)) };
+}
+
+// Restituisce null se il formato va affidato al decodificatore del sistema.
+function decodeFile(u8) {
+  const head = ascii(u8, 0, 4), kind = ascii(u8, 8, 4);
+  if ((head === 'RIFF' || head === 'RF64') && kind === 'WAVE') return decodeWav(u8);
+  if (head === 'FORM' && (kind === 'AIFF' || kind === 'AIFC')) return decodeAiff(u8);
+  if (head === 'fLaC') return decodeFlac(u8);
+  return null;
+}
+
+// Frequenza originale di MP3 e M4A, perché il sistema non ricampioni.
+function sniffRate(u8) {
+  if (ascii(u8, 4, 4) === 'ftyp') {
+    for (let i = 0; i + 32 < u8.length; i++) {
+      if (u8[i] === 0x6d && ascii(u8, i, 4) === 'mdhd') {
+        const dv = new DataView(u8.buffer, u8.byteOffset + i + 4);
+        const scale = dv.getUint32(dv.getUint8(0) === 1 ? 20 : 12);
+        if (scale >= 8000 && scale <= 384000) return scale;
+      }
+    }
+    return null;
+  }
+  let o = 0;
+  if (ascii(u8, 0, 3) === 'ID3') o = 10 + ((u8[6] << 21) | (u8[7] << 14) | (u8[8] << 7) | u8[9]);
+  for (let i = o; i < Math.min(o + 4096, u8.length - 3); i++) {
+    if (u8[i] === 0xff && (u8[i + 1] & 0xe0) === 0xe0 && ((u8[i + 1] >> 1) & 3) === 1) {
+      const ver = (u8[i + 1] >> 3) & 3, sr = (u8[i + 2] >> 2) & 3;
+      if (ver !== 1 && sr !== 3) return [44100, 48000, 32000][sr] / (ver === 3 ? 1 : ver === 2 ? 2 : 4);
+    }
+  }
+  return null;
+}
+
+// ---------- scrittura ----------
+
+// format: '16', '24', '32f'
+function encodeWav(audio, format) {
+  const { ch, rate } = audio;
+  const nch = ch.length, frames = ch[0].length;
+  const float = format === '32f';
+  const bytes = float ? 4 : Number(format) / 8;
+  const extensible = !float && (bytes > 2 || nch > 2);
+  const fmtSize = extensible ? 40 : float ? 18 : 16;
+  const dataSize = frames * nch * bytes;
+  const headSize = 12 + 8 + fmtSize + (float ? 12 : 0) + 8;
+  if (headSize + dataSize > 0xffffffff) throw new Error('File oltre 4 GB: non ancora supportato');
+  const u8 = new Uint8Array(headSize + dataSize + (dataSize & 1));
+  const dv = new DataView(u8.buffer);
+  let o = 0;
+  const str = (s) => { for (const c of s) u8[o++] = c.charCodeAt(0); };
+  const u16 = (v) => { dv.setUint16(o, v, true); o += 2; };
+  const u32 = (v) => { dv.setUint32(o, v, true); o += 4; };
+  str('RIFF'); u32(u8.length - 8); str('WAVE');
+  str('fmt '); u32(fmtSize);
+  u16(extensible ? 0xfffe : float ? 3 : 1); u16(nch); u32(rate); u32(rate * nch * bytes); u16(nch * bytes); u16(bytes * 8);
+  if (extensible) {
+    u16(22); u16(bytes * 8); u32(nch === 1 ? 4 : nch === 2 ? 3 : 0);
+    u16(1); u16(0); u16(0); u16(0x10); // GUID PCM
+    for (const b of [0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]) u8[o++] = b;
+  } else if (float) {
+    u16(0);
+    str('fact'); u32(4); u32(frames);
+  }
+  str('data'); u32(dataSize);
+  for (let c = 0; c < nch; c++) {
+    const x = float ? ch[c] : quantize(ch[c], bytes * 8);
+    let p = o + c * bytes;
+    for (let i = 0; i < frames; i++, p += nch * bytes) {
+      if (float) { dv.setFloat32(p, x[i], true); continue; }
+      const v = x[i];
+      if (bytes === 2) dv.setInt16(p, v, true);
+      else { dv.setUint8(p, v & 255); dv.setUint8(p + 1, (v >> 8) & 255); dv.setUint8(p + 2, (v >> 16) & 255); }
+    }
+  }
+  return u8;
+}
+
+// Campioni interi; dither solo se a 16 bit il valore non è già esatto.
+function quantize(x, bits) {
+  const max = 2 ** (bits - 1), out = new Int32Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    let v = x[i] * max;
+    if (bits === 16 && v !== Math.round(v)) v += Math.random() - Math.random();
+    out[i] = Math.max(-max, Math.min(max - 1, Math.round(v)));
+  }
+  return out;
+}
+
+function encodeAiff(audio, format) {
+  const { ch, rate } = audio;
+  const nch = ch.length, frames = ch[0].length;
+  const float = format === '32f';
+  const bytes = float ? 4 : Number(format) / 8;
+  const commSize = float ? 24 : 18; // AIFF-C aggiunge il tipo e un nome vuoto
+  const dataSize = frames * nch * bytes;
+  const head = 12 + (float ? 12 : 0) + 8 + commSize + 16;
+  if (head + dataSize > 0xffffffff) throw new Error('File oltre 4 GB: non ancora supportato');
+  const u8 = new Uint8Array(head + dataSize + (dataSize & 1));
+  const dv = new DataView(u8.buffer);
+  let o = 0;
+  const str = (s) => { for (const c of s) u8[o++] = c.charCodeAt(0); };
+  const u16 = (v) => { dv.setUint16(o, v); o += 2; };
+  const u32 = (v) => { dv.setUint32(o, v); o += 4; };
+  str('FORM'); u32(u8.length - 8); str(float ? 'AIFC' : 'AIFF');
+  if (float) { str('FVER'); u32(4); u32(0xa2805140); }
+  str('COMM'); u32(commSize); u16(nch); u32(frames); u16(bytes * 8);
+  const exp = Math.floor(Math.log2(rate));
+  u16(16383 + exp);
+  const m = BigInt(Math.round(rate * 2 ** (52 - exp))) << 11n;
+  dv.setBigUint64(o, m); o += 8;
+  if (float) { str('fl32'); u16(0); }
+  str('SSND'); u32(dataSize + 8); u32(0); u32(0);
+  for (let c = 0; c < nch; c++) {
+    const x = float ? ch[c] : quantize(ch[c], bytes * 8);
+    let p = o + c * bytes;
+    for (let i = 0; i < frames; i++, p += nch * bytes) {
+      if (float) dv.setFloat32(p, x[i]);
+      else if (bytes === 2) dv.setInt16(p, x[i]);
+      else { u8[p] = (x[i] >> 16) & 255; u8[p + 1] = (x[i] >> 8) & 255; u8[p + 2] = x[i] & 255; }
+    }
+  }
+  return u8;
+}
+
+function crcTable(bits, poly) {
+  const top = 1 << (bits - 1), mask = (1 << bits) - 1;
+  return Array.from({ length: 256 }, (_, i) => {
+    let c = i << (bits - 8);
+    for (let k = 0; k < 8; k++) c = c & top ? (c << 1) ^ poly : c << 1;
+    return c & mask;
+  });
+}
+const CRC8 = crcTable(8, 0x07), CRC16 = crcTable(16, 0x8005);
+
+// FLAC con predittori fissi e codifica di Rice. Senza firma MD5 (facoltativa).
+function encodeFlac(audio, format) {
+  const { ch, rate } = audio;
+  const bits = Number(format), nch = ch.length, frames = ch[0].length, BLOCK = 4096;
+  if (bits !== 16 && bits !== 24) throw new Error('Il FLAC si esporta a 16 o 24 bit');
+  if (nch > 8 || rate > 655350) throw new Error('Formato non esprimibile in FLAC');
+  const data = ch.map((x) => quantize(x, bits));
+  const u8 = new Uint8Array(Math.ceil(frames * nch * (bits / 8) * 1.05) + (Math.ceil(frames / BLOCK) + 1) * (32 + 8 * nch));
+  let o = 0, acc = 0, used = 0;
+  const put = (v, n) => { // n bit senza segno, al massimo 32
+    while (n > 0) {
+      const take = Math.min(8 - used, n);
+      n -= take;
+      acc = (acc << take) | (Math.floor(v / 2 ** n) & ((1 << take) - 1));
+      used += take;
+      if (used === 8) { u8[o++] = acc; acc = 0; used = 0; }
+    }
+  };
+  const signed = (v, n) => put(v < 0 ? v + 2 ** n : v, n);
+  const align = () => { if (used) put(0, 8 - used); };
+
+  for (const c of 'fLaC') put(c.charCodeAt(0), 8);
+  put(0x80, 8); put(34, 24);
+  const size = frames > 0 && frames < BLOCK ? Math.max(16, frames) : BLOCK;
+  put(size, 16); put(size, 16); put(0, 24); put(0, 24);
+  put(rate, 20); put(nch - 1, 3); put(bits - 1, 5); put(0, 4); put(frames, 32);
+  for (let i = 0; i < 16; i++) put(0, 8);
+
+  const res = new Int32Array(BLOCK);
+  for (let start = 0, num = 0; start < frames; start += BLOCK, num++) {
+    const n = Math.min(BLOCK, frames - start), from = o;
+    put(0x3ffe, 14); put(0, 2); put(7, 4); put(0, 4); put(nch - 1, 4); put(bits === 16 ? 4 : 6, 3); put(0, 1);
+    if (num < 128) put(num, 8); // numero di trama in stile UTF-8
+    else {
+      let extra = 1;
+      while (num >= 2 ** (6 * extra + 6 - extra)) extra++;
+      put(((0xff00 >> (extra + 1)) & 255) | Math.floor(num / 64 ** extra), 8);
+      for (let k = extra - 1; k >= 0; k--) put(0x80 | (Math.floor(num / 64 ** k) & 63), 8);
+    }
+    put(n - 1, 16);
+    let crc = 0;
+    for (let i = from; i < o; i++) crc = CRC8[crc ^ u8[i]];
+    put(crc, 8);
+
+    for (let c = 0; c < nch; c++) {
+      const x = data[c].subarray(start, start + n);
+      // sceglie l'ordine del predittore con il residuo più piccolo
+      let order = 0, best = Infinity;
+      for (let k = 0; k <= Math.min(4, n - 1); k++) {
+        let sum = 0;
+        for (let i = k; i < n; i++) sum += Math.abs(predict(x, i, k));
+        if (sum < best) { best = sum; order = k; }
+      }
+      let sum = 0;
+      for (let i = order; i < n; i++) {
+        const r = predict(x, i, order);
+        res[i] = r >= 0 ? 2 * r : -2 * r - 1;
+        sum += res[i];
+      }
+      const guess = Math.max(0, Math.floor(Math.log2(sum / (n - order) || 1)));
+      let k = 0, cost = Infinity;
+      for (let t = Math.max(0, guess - 1); t <= Math.min(30, guess + 1); t++) {
+        let total = 0;
+        for (let i = order; i < n; i++) total += Math.floor(res[i] / 2 ** t) + 1 + t;
+        if (total < cost) { cost = total; k = t; }
+      }
+      if (cost + order * bits + 11 >= n * bits) { // conviene salvare i campioni così come sono
+        put(0, 1); put(1, 6); put(0, 1);
+        for (let i = 0; i < n; i++) signed(x[i], bits);
+        continue;
+      }
+      put(0, 1); put(8 + order, 6); put(0, 1);
+      for (let i = 0; i < order; i++) signed(x[i], bits);
+      const wide = k > 14 ? 1 : 0;
+      put(wide, 2); put(0, 4); put(k, wide ? 5 : 4);
+      for (let i = order; i < n; i++) {
+        let q = Math.floor(res[i] / 2 ** k);
+        while (q >= 32) { put(0, 32); q -= 32; }
+        put(1, q + 1);
+        put(res[i] % 2 ** k, k);
+      }
+    }
+    align();
+    let crc16 = 0;
+    for (let i = from; i < o; i++) crc16 = ((crc16 << 8) ^ CRC16[(crc16 >> 8) ^ u8[i]]) & 0xffff;
+    put(crc16, 16);
+  }
+  return u8.subarray(0, o);
+}
+
+function predict(x, i, order) {
+  switch (order) {
+    case 0: return x[i];
+    case 1: return x[i] - x[i - 1];
+    case 2: return x[i] - 2 * x[i - 1] + x[i - 2];
+    case 3: return x[i] - 3 * x[i - 1] + 3 * x[i - 2] - x[i - 3];
+    default: return x[i] - 4 * x[i - 1] + 6 * x[i - 2] - 4 * x[i - 3] + x[i - 4];
+  }
+}
+
+// ZIP senza compressione: serve dove la pagina non può salvare direttamente l'audio.
+function zipStore(name, data) {
+  const table = Array.from({ length: 256 }, (_, i) => {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
+  crc = (crc ^ 0xffffffff) >>> 0;
+  const file = new TextEncoder().encode(name);
+  const local = 30 + file.length, central = 46 + file.length;
+  const u8 = new Uint8Array(local + data.length + central + 22);
+  const dv = new DataView(u8.buffer);
+  const u16 = (o, v) => dv.setUint16(o, v, true), u32 = (o, v) => dv.setUint32(o, v, true);
+  const entry = (o) => { // campi comuni alle due intestazioni
+    u16(o, 20); u16(o + 2, 0x800); u16(o + 8, 0x21); u32(o + 10, crc);
+    u32(o + 14, data.length); u32(o + 18, data.length); u16(o + 22, file.length);
+  };
+  u32(0, 0x04034b50); entry(4); u8.set(file, 30); u8.set(data, local);
+  const cd = local + data.length;
+  u32(cd, 0x02014b50); u16(cd + 4, 20); entry(cd + 6); u8.set(file, cd + 46);
+  const end = cd + central;
+  u32(end, 0x06054b50); u16(end + 8, 1); u16(end + 10, 1); u32(end + 12, central); u32(end + 16, cd);
+  return u8;
+}
+
+// ---------- montaggio non distruttivo ----------
+// Il documento è una lista di segmenti {buf, start, len}. I blocchi "buf" non
+// vengono mai modificati, quindi l'annulla costa solo la lista precedente.
+
+const PEAK = 256;
+
+function makeBuf(ch) {
+  const n = ch[0].length;
+  const peaks = ch.map((x) => {
+    const p = new Float32Array(Math.ceil(n / PEAK) * 2);
+    for (let b = 0, i = 0; i < n; b++) {
+      let lo = Infinity, hi = -Infinity;
+      for (const stop = Math.min(i + PEAK, n); i < stop; i++) {
+        if (x[i] < lo) lo = x[i];
+        if (x[i] > hi) hi = x[i];
+      }
+      p[2 * b] = lo; p[2 * b + 1] = hi;
+    }
+    return p;
+  });
+  return { ch, peaks };
+}
+
+const lengthOf = (segs) => segs.reduce((n, s) => n + s.len, 0);
+
+function slice(segs, a, b) {
+  const out = [];
+  let t = 0;
+  for (const s of segs) {
+    const from = Math.max(a, t), to = Math.min(b, t + s.len);
+    if (to > from) out.push({ buf: s.buf, start: s.start + from - t, len: to - from });
+    t += s.len;
+  }
+  return out;
+}
+
+// Sostituisce l'intervallo [a, b) con i segmenti dati.
+const splice = (segs, a, b, ins = []) => [...slice(segs, 0, a), ...ins, ...slice(segs, b, lengthOf(segs))];
+
+function render(segs, nch, a = 0, b = lengthOf(segs)) {
+  const out = Array.from({ length: nch }, () => new Float32Array(b - a));
+  let t = 0;
+  for (const s of slice(segs, a, b)) {
+    for (let c = 0; c < nch; c++) out[c].set(s.buf.ch[c].subarray(s.start, s.start + s.len), t);
+    t += s.len;
+  }
+  return out;
+}
+
+function peakOf(ch) {
+  let m = 0;
+  for (const x of ch) for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > m) m = v; }
+  return m;
+}
+
+// Guadagno da 0 a 1 in funzione della posizione da 0 a 1.
+const CURVES = {
+  linear: (t) => t,
+  log: (t) => Math.log10(1 + 9 * t),
+  exp: (t) => (10 ** t - 1) / 9,
+  s: (t) => (1 - Math.cos(Math.PI * t)) / 2,
+  power: (t) => Math.sin((Math.PI / 2) * t),
+};
+
+// Elaborazioni sul posto di una copia della selezione.
+const effects = {
+  gain(ch, db) { const g = 10 ** (db / 20); for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= g; },
+  normalize(ch, db) {
+    const m = peakOf(ch);
+    if (m > 0) effects.gain(ch, db - 20 * Math.log10(m));
+  },
+  fadeIn(ch, curve = 'linear') { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= x.length > 1 ? CURVES[curve](i / (x.length - 1)) : 0; },
+  fadeOut(ch, curve = 'linear') { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= x.length > 1 ? CURVES[curve](1 - i / (x.length - 1)) : 0; },
+  reverse(ch) { for (const x of ch) x.reverse(); },
+  silence(ch) { for (const x of ch) x.fill(0); },
+};
+
+// Minimo e massimo del canale c tra i campioni a e b del documento.
+function range(segs, c, a, b) {
+  let lo = Infinity, hi = -Infinity, t = 0;
+  for (const s of segs) {
+    let i = s.start + Math.max(a, t) - t;
+    const stop = s.start + Math.min(b, t + s.len) - t;
+    t += s.len;
+    const x = s.buf.ch[c], p = s.buf.peaks[c];
+    while (i < stop) {
+      if (i % PEAK === 0 && i + PEAK <= stop) {
+        const k = (i / PEAK) * 2;
+        if (p[k] < lo) lo = p[k];
+        if (p[k + 1] > hi) hi = p[k + 1];
+        i += PEAK;
+      } else {
+        if (x[i] < lo) lo = x[i];
+        if (x[i] > hi) hi = x[i];
+        i++;
+      }
+    }
+    if (t >= b) break;
+  }
+  return lo <= hi ? [lo, hi] : [0, 0];
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, peakOf };
+}
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const wave = $('wave'), over = $('over');
+
+let doc = null;          // { segs, rate, nch, name, info }
+let sel = [0, 0];        // inizio e fine in campioni; uguali = solo cursore
+let view = [0, 1];       // parte visibile
+let clip = null;         // { segs, rate, nch }
+let undo = [], redo = [];
+let ctx = null, node = null, playing = null, looping = false;
+
+let downloads = null;
+window.claude?.use?.('downloads').then((d) => { downloads = d; });
+
+const total = () => (doc ? lengthOf(doc.segs) : 0);
+const say = (t = '') => { $('msg').textContent = t; };
+const hasSel = () => sel[1] > sel[0];
+
+function time(n) {
+  const s = n / doc.rate, m = Math.floor(s / 60);
+  return `${m}:${(s - m * 60).toFixed(3).padStart(6, '0')}`;
+}
+
+// ---------- disegno ----------
+
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h, d];
+}
+
+function drawWave(g, w, top, h, c, a, b) {
+  const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
+  g.fillStyle = '#343a44';
+  g.fillRect(0, Math.round(mid), w, 1);
+  g.fillStyle = '#4fd1a5';
+  if (per < 0.25) { // zoom al campione: ogni valore è un punto
+    const x = (n) => ((n - a) / (b - a)) * w, r = Math.min(5, x(a + 1) / 5);
+    g.strokeStyle = '#4fd1a5';
+    g.lineWidth = 1.5;
+    for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
+      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
+      g.beginPath(); g.moveTo(x(n), mid); g.lineTo(x(n), y); g.stroke();
+      g.beginPath(); g.arc(x(n), y, r, 0, 7); g.fill();
+    }
+    return;
+  }
+  for (let x = 0; x < w; x++) {
+    const from = Math.floor(a + x * per), to = Math.max(from + 1, Math.floor(a + (x + 1) * per));
+    if (from >= total()) break;
+    const [lo, hi] = range(doc.segs, c, from, to);
+    const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
+    g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = '#4fd1a5'; }
+  }
+}
+
+const xOf = (n, w) => ((n - view[0]) / (view[1] - view[0])) * w;
+
+function draw() {
+  const [g, w, h, d] = fit(wave);
+  const [og, ow, oh] = fit(over);
+  if (!doc) return;
+  for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  if (hasSel()) {
+    g.fillStyle = 'rgba(90,150,255,.28)';
+    g.fillRect(xOf(sel[0], w), 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), h);
+  }
+  g.fillStyle = '#e8eaee';
+  if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
+  if (playing) { g.fillStyle = '#ffcc4d'; g.fillRect(xOf(position(), w), 0, 2 * d, h); }
+
+  const n = Math.max(1, total());
+  drawWave(og, ow, 0, oh, 0, 0, n);
+  og.fillStyle = 'rgba(90,150,255,.35)';
+  og.fillRect((sel[0] / n) * ow, 0, ((sel[1] - sel[0]) / n) * ow, oh);
+  og.strokeStyle = '#e8eaee';
+  og.lineWidth = 2 * d;
+  og.strokeRect((view[0] / n) * ow, d, ((view[1] - view[0]) / n) * ow, oh - 2 * d);
+}
+
+function refresh() {
+  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
+  for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
+  for (const m of document.querySelectorAll('.menu')) m.disabled = !need.doc;
+  $('empty').style.display = doc ? 'none' : '';
+  if (doc) {
+    $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
+    for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
+    if (!playing) $('tPos').textContent = time(sel[0]);
+  }
+  draw();
+}
+
+function setView(a, b) {
+  const n = Math.max(1, total());
+  const len = Math.min(n, Math.max(Math.min(16, n), b - a));
+  a = Math.max(0, Math.min(n - len, a));
+  view = [a, a + len];
+  draw();
+}
+const zoom = (f) => {
+  const c = hasSel() ? (sel[0] + sel[1]) / 2 : sel[0] >= view[0] && sel[0] <= view[1] ? sel[0] : (view[0] + view[1]) / 2;
+  const len = (view[1] - view[0]) * f;
+  setView(c - len / 2, c + len / 2);
+};
+
+// ---------- tocco ----------
+
+const fingers = new Map();
+let drag = null, pinch = null;
+
+const sampleAt = (x) => {
+  const r = wave.getBoundingClientRect();
+  return Math.round(Math.max(0, Math.min(total(), view[0] + ((x - r.left) / r.width) * (view[1] - view[0]))));
+};
+
+function startPinch() {
+  const [a, b] = [...fingers.values()];
+  pinch = { dist: Math.max(20, Math.abs(a - b)), mid: (a + b) / 2, view: [...view] };
+}
+
+wave.addEventListener('pointerdown', (e) => {
+  if (!doc) return;
+  wave.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, e.clientX);
+  if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
+  if (fingers.size > 2) return;
+  stop();
+  const s = sampleAt(e.clientX), r = wave.getBoundingClientRect();
+  const near = (n) => Math.abs(xOf(n, r.width) - (e.clientX - r.left)) < 22;
+  // vicino a un bordo della selezione lo si sposta, altrimenti se ne crea una nuova
+  const anchor = hasSel() && near(sel[0]) ? sel[1] : hasSel() && near(sel[1]) ? sel[0] : null;
+  drag = { anchor: anchor ?? s, x: e.clientX, moved: anchor !== null, before: [...sel] };
+  if (anchor === null) sel = [s, s];
+  refresh();
+});
+
+wave.addEventListener('pointermove', (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, e.clientX);
+  if (pinch && fingers.size >= 2) {
+    const [a, b] = [...fingers.values()];
+    const r = wave.getBoundingClientRect();
+    const [v0, v1] = pinch.view;
+    const len = (v1 - v0) * (pinch.dist / Math.max(20, Math.abs(a - b)));
+    const anchor = v0 + ((pinch.mid - r.left) / r.width) * (v1 - v0);
+    const start = anchor - (((a + b) / 2 - r.left) / r.width) * len;
+    setView(start, start + len);
+  } else if (drag) {
+    if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    const s = sampleAt(e.clientX);
+    sel = [Math.min(s, drag.anchor), Math.max(s, drag.anchor)];
+    refresh();
+  }
+});
+
+for (const type of ['pointerup', 'pointercancel']) {
+  wave.addEventListener(type, (e) => {
+    fingers.delete(e.pointerId);
+    if (!fingers.size) { drag = null; pinch = null; }
+  });
+}
+
+wave.addEventListener('wheel', (e) => {
+  if (!doc) return;
+  e.preventDefault();
+  if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoom(e.deltaY > 0 ? 1.15 : 0.87);
+  else { const d = (e.deltaX / wave.clientWidth) * (view[1] - view[0]); setView(view[0] + d, view[1] + d); }
+}, { passive: false });
+
+function scrub(e) {
+  if (!doc || !e.buttons) return;
+  const r = over.getBoundingClientRect(), len = view[1] - view[0];
+  const c = ((e.clientX - r.left) / r.width) * total();
+  setView(c - len / 2, c + len / 2);
+}
+over.addEventListener('pointerdown', (e) => { over.setPointerCapture(e.pointerId); scrub(e); });
+over.addEventListener('pointermove', scrub);
+
+// ---------- ascolto ----------
+
+function context(rate) {
+  if (ctx && ctx.wanted === rate) return ctx;
+  ctx?.close();
+  try { ctx = new AudioContext({ sampleRate: rate }); }
+  catch { ctx = new AudioContext(); }
+  ctx.wanted = rate;
+  return ctx;
+}
+
+function position() {
+  if (!playing) return sel[0];
+  let p = (ctx.currentTime - playing.t0) * doc.rate;
+  const len = playing.b - playing.a;
+  p = node.loop ? p % len : Math.min(p, len);
+  return playing.a + Math.max(0, p);
+}
+
+function stop() {
+  if (!playing) return;
+  playing = null;
+  node.onended = null;
+  node.stop();
+  $('play').textContent = '▶︎ Ascolta';
+  refresh();
+}
+
+function play() {
+  if (playing) return stop();
+  const a = sel[0] >= total() ? 0 : sel[0];
+  const b = hasSel() ? sel[1] : total();
+  const ac = context(doc.rate);
+  ac.resume();
+  const data = render(doc.segs, doc.nch, a, b);
+  const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
+  data.forEach((x, c) => buf.copyToChannel(x, c));
+  node = ac.createBufferSource();
+  node.buffer = buf;
+  node.loop = looping;
+  node.connect(ac.destination);
+  node.onended = () => stop();
+  node.start();
+  playing = { a, b, t0: ac.currentTime };
+  $('play').textContent = '■ Ferma';
+  if (ac.sampleRate !== doc.rate) say(`Ascolto convertito a ${ac.sampleRate} Hz dal dispositivo; il file resta a ${doc.rate} Hz.`);
+  const tick = () => {
+    if (!playing) return;
+    $('tPos').textContent = time(position());
+    draw();
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+// ---------- file ----------
+
+async function open(file) {
+  stop();
+  say('Apertura in corso…');
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let audio = decodeFile(bytes), info;
+    if (audio) info = `${audio.bits} bit${audio.float ? ' float' : ''}`;
+    else {
+      const rate = sniffRate(bytes) || 48000;
+      const ac = new OfflineAudioContext(1, 1, rate);
+      const b = await ac.decodeAudioData(bytes.buffer.slice(0));
+      audio = { rate: b.sampleRate, ch: Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c).slice()) };
+      info = 'da formato compresso';
+    }
+    if (!audio.ch[0].length) throw new Error('Il file non contiene audio');
+    const buf = makeBuf(audio.ch);
+    doc = { segs: [{ buf, start: 0, len: audio.ch[0].length }], rate: audio.rate, nch: audio.ch.length, name: file.name, info };
+    sel = [0, 0]; view = [0, total()]; undo = []; redo = [];
+    // propone lo stesso formato e la stessa risoluzione del file aperto
+    const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : 'wav';
+    const depth = audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
+    $('fmt').value = `${type}-${depth}`;
+    say();
+  } catch (e) {
+    console.error(e);
+    say(`Non riesco ad aprire ${file.name}: ${e.message || 'formato non riconosciuto'}`);
+  }
+  refresh();
+}
+
+async function save() {
+  say('Preparo il file…');
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const [type, depth] = $('fmt').value.split('-');
+    const encode = { wav: encodeWav, aif: encodeAiff, flac: encodeFlac }[type];
+    const bytes = encode({ rate: doc.rate, ch: render(doc.segs, doc.nch) }, depth);
+    const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
+    if (downloads) {
+      // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
+      const zip = `${filename}.zip`;
+      await downloads.save({ filename: zip, data: new Blob([zipStore(filename, bytes)]) });
+      say(`Salvato ${zip}. In File, toccalo per estrarre ${filename}.`);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes]));
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      say(`Esportazione richiesta: ${filename}`);
+    }
+  } catch (e) {
+    console.error(e);
+    say(`Esportazione non riuscita: ${e.code === 'declined' ? 'salvataggio annullato' : e.message || e.code}`);
+  }
+}
+
+// ---------- comandi ----------
+
+function commit(segs, newSel) {
+  stop();
+  const len = view[1] - view[0];
+  const wasAll = view[0] === 0 && view[1] >= total();
+  undo.push({ segs: doc.segs, sel });
+  if (undo.length > 30) undo.shift();
+  redo = [];
+  doc.segs = segs;
+  sel = newSel;
+  if (wasAll) setView(0, total());
+  else setView(sel[0] - len / 2, sel[0] + len / 2);
+  say();
+  refresh();
+}
+
+function history(from, to) {
+  if (!from.length) return;
+  stop();
+  const wasAll = view[0] === 0 && view[1] >= total();
+  to.push({ segs: doc.segs, sel });
+  ({ segs: doc.segs, sel } = from.pop());
+  if (wasAll) setView(0, total());
+  else setView(view[0], view[1]);
+  refresh();
+}
+
+function apply(name, arg) {
+  // senza selezione, l'effetto vale per tutto il file
+  const [a, b] = hasSel() ? sel : [0, total()];
+  try {
+    const data = render(doc.segs, doc.nch, a, b);
+    effects[name](data, arg);
+    commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
+  } catch (e) {
+    console.error(e);
+    say('Memoria insufficiente: prova con una selezione più corta.');
+  }
+}
+
+function copy() {
+  clip = { segs: slice(doc.segs, sel[0], sel[1]), rate: doc.rate, nch: doc.nch };
+  say(`Copiati ${time(sel[1] - sel[0])}`);
+  refresh();
+}
+const remove = () => commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]]);
+
+function paste() {
+  if (clip.rate !== doc.rate || clip.nch !== doc.nch) {
+    return say('Gli appunti hanno frequenza o canali diversi da questo file: non posso incollare.');
+  }
+  const n = lengthOf(clip.segs);
+  commit(splice(doc.segs, sel[0], sel[1], clip.segs), [sel[0], sel[0] + n]);
+}
+
+// sposta un bordo della selezione di un campione
+function nudge(edge, step) {
+  stop();
+  const s = [...sel];
+  if (!hasSel()) s[0] = s[1] = Math.max(0, Math.min(total(), sel[0] + step));
+  else s[edge] = Math.max(edge ? s[0] : 0, Math.min(edge ? total() : s[1], s[edge] + step));
+  sel = s;
+  const p = sel[edge], len = view[1] - view[0];
+  if (p < view[0] || p > view[1]) setView(p - len / 2, p + len / 2);
+  refresh();
+}
+
+const actions = {
+  sDown: () => nudge(0, -1),
+  sUp: () => nudge(0, 1),
+  eDown: () => nudge(1, -1),
+  eUp: () => nudge(1, 1),
+  export: save,
+  play,
+  loop: () => { looping = !looping; $('loop').classList.toggle('on', looping); if (playing) { stop(); play(); } },
+  zin: () => zoom(0.5),
+  zout: () => zoom(2),
+  zsel: () => setView(sel[0], sel[1]),
+  zall: () => setView(0, total()),
+  undo: () => history(undo, redo),
+  redo: () => history(redo, undo),
+  all: () => { stop(); sel = [0, total()]; refresh(); },
+  cut: () => { copy(); remove(); },
+  copy,
+  paste,
+  del: remove,
+  trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]]),
+  silence: () => apply('silence'),
+  reverse: () => apply('reverse'),
+  fadeIn: () => ask('fadeIn', 'Fade in'),
+  fadeOut: () => ask('fadeOut', 'Fade out'),
+  normalize: () => ask('normalize', 'Normalizza', 'Picco massimo', -0.1),
+  gain: () => ask('gain', 'Volume', 'Variazione', -3),
+};
+for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
+
+for (const menu of document.querySelectorAll('.menu')) {
+  menu.addEventListener('pointerdown', () => {
+    for (const o of menu.options) if (o.dataset.need) o.disabled = !hasSel();
+  });
+  menu.addEventListener('change', () => {
+    const name = menu.value;
+    menu.value = '';
+    if (name && !(menu.querySelector(`[value="${name}"]`).dataset.need && !hasSel())) actions[name]();
+  });
+}
+
+// ---------- finestra dei parametri ----------
+
+let pending = null;
+
+function drawCurve() {
+  const g = $('dGraph').getContext('2d'), w = 320, h = 160, f = CURVES[$('dCurve').value];
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = '#4fd1a5';
+  g.lineWidth = 3;
+  g.beginPath();
+  for (let x = 0; x <= w; x++) {
+    const t = pending === 'fadeOut' ? 1 - x / w : x / w;
+    g.lineTo(x, h - 4 - f(t) * (h - 8));
+  }
+  g.stroke();
+}
+
+function ask(name, title, label, value) {
+  stop();
+  pending = name;
+  const fade = name.startsWith('fade');
+  $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}`;
+  $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
+  $('dValueRow').style.display = fade ? 'none' : '';
+  if (fade) drawCurve();
+  else { $('dLabel').textContent = label; $('dValue').value = value; }
+  $('dlg').returnValue = '';
+  $('dlg').showModal();
+}
+$('dCurve').addEventListener('change', drawCurve);
+$('dlg').addEventListener('close', () => {
+  if ($('dlg').returnValue !== 'ok') return;
+  if (pending.startsWith('fade')) return apply(pending, $('dCurve').value);
+  const db = parseFloat($('dValue').value.replace(',', '.'));
+  if (!Number.isFinite(db) || Math.abs(db) > 96) return say('Scrivi un valore in dB tra −96 e 96.');
+  apply(pending, db);
+});
+
+$('file').addEventListener('change', (e) => {
+  if (e.target.files[0]) open(e.target.files[0]);
+  e.target.value = '';
+});
+addEventListener('keydown', (e) => {
+  if (!doc || $('dlg').open) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  const k = e.key.toLowerCase();
+  const id = e.metaKey || e.ctrlKey
+    ? { z: e.shiftKey ? 'redo' : 'undo', x: 'cut', c: 'copy', v: 'paste', a: 'all' }[k]
+    : { backspace: 'del', delete: 'del' }[k];
+  if (id) { e.preventDefault(); if ($(id) ? !$(id).disabled : id === 'all' || hasSel()) actions[id](); }
+});
+new ResizeObserver(draw).observe($('main'));
+// copia locale dell'app, per usarla senza internet
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+refresh();
+</script>
+</body>
+</html>

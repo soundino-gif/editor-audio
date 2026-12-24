@@ -1,0 +1,462 @@
+const $ = (id) => document.getElementById(id);
+const wave = $('wave'), over = $('over');
+
+let doc = null;          // { segs, rate, nch, name, info }
+let sel = [0, 0];        // inizio e fine in campioni; uguali = solo cursore
+let view = [0, 1];       // parte visibile
+let clip = null;         // { segs, rate, nch }
+let undo = [], redo = [];
+let ctx = null, node = null, playing = null, looping = false;
+
+let downloads = null;
+window.claude?.use?.('downloads').then((d) => { downloads = d; });
+
+const total = () => (doc ? lengthOf(doc.segs) : 0);
+const say = (t = '') => { $('msg').textContent = t; };
+const hasSel = () => sel[1] > sel[0];
+
+function time(n) {
+  const s = n / doc.rate, m = Math.floor(s / 60);
+  return `${m}:${(s - m * 60).toFixed(3).padStart(6, '0')}`;
+}
+
+// ---------- disegno ----------
+
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h, d];
+}
+
+function drawWave(g, w, top, h, c, a, b) {
+  const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
+  g.fillStyle = '#343a44';
+  g.fillRect(0, Math.round(mid), w, 1);
+  g.fillStyle = '#4fd1a5';
+  if (per < 0.25) { // zoom al campione: ogni valore è un punto
+    const x = (n) => ((n - a) / (b - a)) * w, r = Math.min(5, x(a + 1) / 5);
+    g.strokeStyle = '#4fd1a5';
+    g.lineWidth = 1.5;
+    for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
+      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
+      g.beginPath(); g.moveTo(x(n), mid); g.lineTo(x(n), y); g.stroke();
+      g.beginPath(); g.arc(x(n), y, r, 0, 7); g.fill();
+    }
+    return;
+  }
+  for (let x = 0; x < w; x++) {
+    const from = Math.floor(a + x * per), to = Math.max(from + 1, Math.floor(a + (x + 1) * per));
+    if (from >= total()) break;
+    const [lo, hi] = range(doc.segs, c, from, to);
+    const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
+    g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = '#4fd1a5'; }
+  }
+}
+
+const xOf = (n, w) => ((n - view[0]) / (view[1] - view[0])) * w;
+
+function draw() {
+  const [g, w, h, d] = fit(wave);
+  const [og, ow, oh] = fit(over);
+  if (!doc) return;
+  for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  if (hasSel()) {
+    g.fillStyle = 'rgba(90,150,255,.28)';
+    g.fillRect(xOf(sel[0], w), 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), h);
+  }
+  g.fillStyle = '#e8eaee';
+  if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
+  if (playing) { g.fillStyle = '#ffcc4d'; g.fillRect(xOf(position(), w), 0, 2 * d, h); }
+
+  const n = Math.max(1, total());
+  drawWave(og, ow, 0, oh, 0, 0, n);
+  og.fillStyle = 'rgba(90,150,255,.35)';
+  og.fillRect((sel[0] / n) * ow, 0, ((sel[1] - sel[0]) / n) * ow, oh);
+  og.strokeStyle = '#e8eaee';
+  og.lineWidth = 2 * d;
+  og.strokeRect((view[0] / n) * ow, d, ((view[1] - view[0]) / n) * ow, oh - 2 * d);
+}
+
+function refresh() {
+  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
+  for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
+  for (const m of document.querySelectorAll('.menu')) m.disabled = !need.doc;
+  $('empty').style.display = doc ? 'none' : '';
+  if (doc) {
+    $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
+    for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
+    if (!playing) $('tPos').textContent = time(sel[0]);
+  }
+  draw();
+}
+
+function setView(a, b) {
+  const n = Math.max(1, total());
+  const len = Math.min(n, Math.max(Math.min(16, n), b - a));
+  a = Math.max(0, Math.min(n - len, a));
+  view = [a, a + len];
+  draw();
+}
+const zoom = (f) => {
+  const c = hasSel() ? (sel[0] + sel[1]) / 2 : sel[0] >= view[0] && sel[0] <= view[1] ? sel[0] : (view[0] + view[1]) / 2;
+  const len = (view[1] - view[0]) * f;
+  setView(c - len / 2, c + len / 2);
+};
+
+// ---------- tocco ----------
+
+const fingers = new Map();
+let drag = null, pinch = null;
+
+const sampleAt = (x) => {
+  const r = wave.getBoundingClientRect();
+  return Math.round(Math.max(0, Math.min(total(), view[0] + ((x - r.left) / r.width) * (view[1] - view[0]))));
+};
+
+function startPinch() {
+  const [a, b] = [...fingers.values()];
+  pinch = { dist: Math.max(20, Math.abs(a - b)), mid: (a + b) / 2, view: [...view] };
+}
+
+wave.addEventListener('pointerdown', (e) => {
+  if (!doc) return;
+  wave.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, e.clientX);
+  if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
+  if (fingers.size > 2) return;
+  stop();
+  const s = sampleAt(e.clientX), r = wave.getBoundingClientRect();
+  const near = (n) => Math.abs(xOf(n, r.width) - (e.clientX - r.left)) < 22;
+  // vicino a un bordo della selezione lo si sposta, altrimenti se ne crea una nuova
+  const anchor = hasSel() && near(sel[0]) ? sel[1] : hasSel() && near(sel[1]) ? sel[0] : null;
+  drag = { anchor: anchor ?? s, x: e.clientX, moved: anchor !== null, before: [...sel] };
+  if (anchor === null) sel = [s, s];
+  refresh();
+});
+
+wave.addEventListener('pointermove', (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, e.clientX);
+  if (pinch && fingers.size >= 2) {
+    const [a, b] = [...fingers.values()];
+    const r = wave.getBoundingClientRect();
+    const [v0, v1] = pinch.view;
+    const len = (v1 - v0) * (pinch.dist / Math.max(20, Math.abs(a - b)));
+    const anchor = v0 + ((pinch.mid - r.left) / r.width) * (v1 - v0);
+    const start = anchor - (((a + b) / 2 - r.left) / r.width) * len;
+    setView(start, start + len);
+  } else if (drag) {
+    if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    const s = sampleAt(e.clientX);
+    sel = [Math.min(s, drag.anchor), Math.max(s, drag.anchor)];
+    refresh();
+  }
+});
+
+for (const type of ['pointerup', 'pointercancel']) {
+  wave.addEventListener(type, (e) => {
+    fingers.delete(e.pointerId);
+    if (!fingers.size) { drag = null; pinch = null; }
+  });
+}
+
+wave.addEventListener('wheel', (e) => {
+  if (!doc) return;
+  e.preventDefault();
+  if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoom(e.deltaY > 0 ? 1.15 : 0.87);
+  else { const d = (e.deltaX / wave.clientWidth) * (view[1] - view[0]); setView(view[0] + d, view[1] + d); }
+}, { passive: false });
+
+function scrub(e) {
+  if (!doc || !e.buttons) return;
+  const r = over.getBoundingClientRect(), len = view[1] - view[0];
+  const c = ((e.clientX - r.left) / r.width) * total();
+  setView(c - len / 2, c + len / 2);
+}
+over.addEventListener('pointerdown', (e) => { over.setPointerCapture(e.pointerId); scrub(e); });
+over.addEventListener('pointermove', scrub);
+
+// ---------- ascolto ----------
+
+function context(rate) {
+  if (ctx && ctx.wanted === rate) return ctx;
+  ctx?.close();
+  try { ctx = new AudioContext({ sampleRate: rate }); }
+  catch { ctx = new AudioContext(); }
+  ctx.wanted = rate;
+  return ctx;
+}
+
+function position() {
+  if (!playing) return sel[0];
+  let p = (ctx.currentTime - playing.t0) * doc.rate;
+  const len = playing.b - playing.a;
+  p = node.loop ? p % len : Math.min(p, len);
+  return playing.a + Math.max(0, p);
+}
+
+function stop() {
+  if (!playing) return;
+  playing = null;
+  node.onended = null;
+  node.stop();
+  $('play').textContent = '▶︎ Ascolta';
+  refresh();
+}
+
+function play() {
+  if (playing) return stop();
+  const a = sel[0] >= total() ? 0 : sel[0];
+  const b = hasSel() ? sel[1] : total();
+  const ac = context(doc.rate);
+  ac.resume();
+  const data = render(doc.segs, doc.nch, a, b);
+  const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
+  data.forEach((x, c) => buf.copyToChannel(x, c));
+  node = ac.createBufferSource();
+  node.buffer = buf;
+  node.loop = looping;
+  node.connect(ac.destination);
+  node.onended = () => stop();
+  node.start();
+  playing = { a, b, t0: ac.currentTime };
+  $('play').textContent = '■ Ferma';
+  if (ac.sampleRate !== doc.rate) say(`Ascolto convertito a ${ac.sampleRate} Hz dal dispositivo; il file resta a ${doc.rate} Hz.`);
+  const tick = () => {
+    if (!playing) return;
+    $('tPos').textContent = time(position());
+    draw();
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+// ---------- file ----------
+
+async function open(file) {
+  stop();
+  say('Apertura in corso…');
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let audio = decodeFile(bytes), info;
+    if (audio) info = `${audio.bits} bit${audio.float ? ' float' : ''}`;
+    else {
+      const rate = sniffRate(bytes) || 48000;
+      const ac = new OfflineAudioContext(1, 1, rate);
+      const b = await ac.decodeAudioData(bytes.buffer.slice(0));
+      audio = { rate: b.sampleRate, ch: Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c).slice()) };
+      info = 'da formato compresso';
+    }
+    if (!audio.ch[0].length) throw new Error('Il file non contiene audio');
+    const buf = makeBuf(audio.ch);
+    doc = { segs: [{ buf, start: 0, len: audio.ch[0].length }], rate: audio.rate, nch: audio.ch.length, name: file.name, info };
+    sel = [0, 0]; view = [0, total()]; undo = []; redo = [];
+    // propone lo stesso formato e la stessa risoluzione del file aperto
+    const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : 'wav';
+    const depth = audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
+    $('fmt').value = `${type}-${depth}`;
+    say();
+  } catch (e) {
+    console.error(e);
+    say(`Non riesco ad aprire ${file.name}: ${e.message || 'formato non riconosciuto'}`);
+  }
+  refresh();
+}
+
+async function save() {
+  say('Preparo il file…');
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const [type, depth] = $('fmt').value.split('-');
+    const encode = { wav: encodeWav, aif: encodeAiff, flac: encodeFlac }[type];
+    const bytes = encode({ rate: doc.rate, ch: render(doc.segs, doc.nch) }, depth);
+    const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
+    if (downloads) {
+      // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
+      const zip = `${filename}.zip`;
+      await downloads.save({ filename: zip, data: new Blob([zipStore(filename, bytes)]) });
+      say(`Salvato ${zip}. In File, toccalo per estrarre ${filename}.`);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes]));
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      say(`Esportazione richiesta: ${filename}`);
+    }
+  } catch (e) {
+    console.error(e);
+    say(`Esportazione non riuscita: ${e.code === 'declined' ? 'salvataggio annullato' : e.message || e.code}`);
+  }
+}
+
+// ---------- comandi ----------
+
+function commit(segs, newSel) {
+  stop();
+  const len = view[1] - view[0];
+  const wasAll = view[0] === 0 && view[1] >= total();
+  undo.push({ segs: doc.segs, sel });
+  if (undo.length > 30) undo.shift();
+  redo = [];
+  doc.segs = segs;
+  sel = newSel;
+  if (wasAll) setView(0, total());
+  else setView(sel[0] - len / 2, sel[0] + len / 2);
+  say();
+  refresh();
+}
+
+function history(from, to) {
+  if (!from.length) return;
+  stop();
+  const wasAll = view[0] === 0 && view[1] >= total();
+  to.push({ segs: doc.segs, sel });
+  ({ segs: doc.segs, sel } = from.pop());
+  if (wasAll) setView(0, total());
+  else setView(view[0], view[1]);
+  refresh();
+}
+
+function apply(name, arg) {
+  // senza selezione, l'effetto vale per tutto il file
+  const [a, b] = hasSel() ? sel : [0, total()];
+  try {
+    const data = render(doc.segs, doc.nch, a, b);
+    effects[name](data, arg);
+    commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
+  } catch (e) {
+    console.error(e);
+    say('Memoria insufficiente: prova con una selezione più corta.');
+  }
+}
+
+function copy() {
+  clip = { segs: slice(doc.segs, sel[0], sel[1]), rate: doc.rate, nch: doc.nch };
+  say(`Copiati ${time(sel[1] - sel[0])}`);
+  refresh();
+}
+const remove = () => commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]]);
+
+function paste() {
+  if (clip.rate !== doc.rate || clip.nch !== doc.nch) {
+    return say('Gli appunti hanno frequenza o canali diversi da questo file: non posso incollare.');
+  }
+  const n = lengthOf(clip.segs);
+  commit(splice(doc.segs, sel[0], sel[1], clip.segs), [sel[0], sel[0] + n]);
+}
+
+// sposta un bordo della selezione di un campione
+function nudge(edge, step) {
+  stop();
+  const s = [...sel];
+  if (!hasSel()) s[0] = s[1] = Math.max(0, Math.min(total(), sel[0] + step));
+  else s[edge] = Math.max(edge ? s[0] : 0, Math.min(edge ? total() : s[1], s[edge] + step));
+  sel = s;
+  const p = sel[edge], len = view[1] - view[0];
+  if (p < view[0] || p > view[1]) setView(p - len / 2, p + len / 2);
+  refresh();
+}
+
+const actions = {
+  sDown: () => nudge(0, -1),
+  sUp: () => nudge(0, 1),
+  eDown: () => nudge(1, -1),
+  eUp: () => nudge(1, 1),
+  export: save,
+  play,
+  loop: () => { looping = !looping; $('loop').classList.toggle('on', looping); if (playing) { stop(); play(); } },
+  zin: () => zoom(0.5),
+  zout: () => zoom(2),
+  zsel: () => setView(sel[0], sel[1]),
+  zall: () => setView(0, total()),
+  undo: () => history(undo, redo),
+  redo: () => history(redo, undo),
+  all: () => { stop(); sel = [0, total()]; refresh(); },
+  cut: () => { copy(); remove(); },
+  copy,
+  paste,
+  del: remove,
+  trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]]),
+  silence: () => apply('silence'),
+  reverse: () => apply('reverse'),
+  fadeIn: () => ask('fadeIn', 'Fade in'),
+  fadeOut: () => ask('fadeOut', 'Fade out'),
+  normalize: () => ask('normalize', 'Normalizza', 'Picco massimo', -0.1),
+  gain: () => ask('gain', 'Volume', 'Variazione', -3),
+};
+for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
+
+for (const menu of document.querySelectorAll('.menu')) {
+  menu.addEventListener('pointerdown', () => {
+    for (const o of menu.options) if (o.dataset.need) o.disabled = !hasSel();
+  });
+  menu.addEventListener('change', () => {
+    const name = menu.value;
+    menu.value = '';
+    if (name && !(menu.querySelector(`[value="${name}"]`).dataset.need && !hasSel())) actions[name]();
+  });
+}
+
+// ---------- finestra dei parametri ----------
+
+let pending = null;
+
+function drawCurve() {
+  const g = $('dGraph').getContext('2d'), w = 320, h = 160, f = CURVES[$('dCurve').value];
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = '#4fd1a5';
+  g.lineWidth = 3;
+  g.beginPath();
+  for (let x = 0; x <= w; x++) {
+    const t = pending === 'fadeOut' ? 1 - x / w : x / w;
+    g.lineTo(x, h - 4 - f(t) * (h - 8));
+  }
+  g.stroke();
+}
+
+function ask(name, title, label, value) {
+  stop();
+  pending = name;
+  const fade = name.startsWith('fade');
+  $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}`;
+  $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
+  $('dValueRow').style.display = fade ? 'none' : '';
+  if (fade) drawCurve();
+  else { $('dLabel').textContent = label; $('dValue').value = value; }
+  $('dlg').returnValue = '';
+  $('dlg').showModal();
+}
+$('dCurve').addEventListener('change', drawCurve);
+$('dlg').addEventListener('close', () => {
+  if ($('dlg').returnValue !== 'ok') return;
+  if (pending.startsWith('fade')) return apply(pending, $('dCurve').value);
+  const db = parseFloat($('dValue').value.replace(',', '.'));
+  if (!Number.isFinite(db) || Math.abs(db) > 96) return say('Scrivi un valore in dB tra −96 e 96.');
+  apply(pending, db);
+});
+
+$('file').addEventListener('change', (e) => {
+  if (e.target.files[0]) open(e.target.files[0]);
+  e.target.value = '';
+});
+addEventListener('keydown', (e) => {
+  if (!doc || $('dlg').open) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  const k = e.key.toLowerCase();
+  const id = e.metaKey || e.ctrlKey
+    ? { z: e.shiftKey ? 'redo' : 'undo', x: 'cut', c: 'copy', v: 'paste', a: 'all' }[k]
+    : { backspace: 'del', delete: 'del' }[k];
+  if (id) { e.preventDefault(); if ($(id) ? !$(id).disabled : id === 'all' || hasSel()) actions[id](); }
+});
+new ResizeObserver(draw).observe($('main'));
+// copia locale dell'app, per usarla senza internet
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+refresh();

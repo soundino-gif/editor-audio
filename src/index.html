@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Editor audio</title>
+<meta name="claude:search" content="Editor audio nel browser: si apre un file, si vede la forma d'onda, si seleziona, si taglia, si incolla e si applicano dissolvenze e normalizzazione, poi si esporta in WAV. Pensato per il tocco su tablet.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Editor audio">
+<meta name="theme-color" content="#20242b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:dark;--bg:#15171b;--panel:#20242b;--line:#343a44;--text:#e8eaee;--dim:#8d95a3;--wave:#4fd1a5;--sel:rgba(90,150,255,.28);--head:#ffcc4d;--accent:#5a96ff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none}
+body{background:var(--bg);color:var(--text);font:15px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:var(--panel);align-items:center}
+button,select,.btn{font:inherit;color:var(--text);background:#2c323c;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:0 13px;cursor:pointer;display:inline-flex;align-items:center}
+button:disabled,.off{opacity:.38;pointer-events:none}
+button.on,.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.gap{width:10px}
+.grow{flex:1}
+#info{color:var(--dim);padding:6px 12px;font-size:13px}
+#main{flex:1;min-height:0;position:relative}
+canvas{display:block;width:100%;touch-action:none}
+#wave{height:100%}
+#over{height:52px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
+#times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#times b{color:var(--text);font-weight:600}
+#msg{min-height:22px;padding:0 12px 6px;color:var(--head);font-size:13px}
+input[type=file]{display:none}
+dialog{margin:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(370px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog form{display:flex;flex-direction:column;gap:14px}
+dialog h2{font-size:17px}
+dialog label{display:flex;gap:10px;align-items:center}
+dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
+dialog canvas{width:100%;background:var(--bg);border-radius:8px}
+.row{display:flex;justify-content:flex-end;gap:10px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <label class="btn primary">Apri<input id="file" type="file"></label>
+  <select id="fmt" aria-label="Formato di esportazione">
+    <optgroup label="WAV"><option value="wav-32f">WAV 32 bit float</option><option value="wav-24">WAV 24 bit</option><option value="wav-16">WAV 16 bit</option></optgroup>
+    <optgroup label="AIFF (.aif)"><option value="aif-32f">AIF 32 bit float</option><option value="aif-24">AIF 24 bit</option><option value="aif-16">AIF 16 bit</option></optgroup>
+    <optgroup label="FLAC"><option value="flac-24">FLAC 24 bit</option><option value="flac-16">FLAC 16 bit</option></optgroup>
+  </select>
+  <button id="export" data-need="doc">Esporta</button>
+  <span class="gap"></span>
+  <button id="play" data-need="doc">▶︎ Ascolta</button>
+  <button id="loop" data-need="doc">Ciclo</button>
+  <span class="grow"></span>
+  <button id="zin" data-need="doc">Zoom +</button>
+  <button id="zout" data-need="doc">Zoom −</button>
+  <button id="zsel" data-need="sel">Zoom selezione</button>
+  <button id="zall" data-need="doc">Tutto</button>
+</div>
+<div id="info">Nessun file aperto</div>
+<canvas id="over"></canvas>
+<div id="main">
+  <canvas id="wave"></canvas>
+  <div id="empty">Tocca <b>&nbsp;Apri&nbsp;</b> per caricare un file WAV, AIFF, FLAC, MP3 o M4A.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
+</div>
+<div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
+<div id="msg" role="status"></div>
+<div class="bar">
+  <button id="undo" data-need="undo">↶ Annulla</button>
+  <button id="redo" data-need="redo">↷ Ripeti</button>
+  <span class="gap"></span>
+  <button id="cut" data-need="sel">Taglia</button>
+  <button id="copy" data-need="sel">Copia</button>
+  <button id="paste" data-need="clip">Incolla</button>
+  <span class="gap"></span>
+  <select class="menu" aria-label="Menu Modifica" data-need="doc">
+    <option value="">Modifica</option>
+    <option value="all">Seleziona tutto</option>
+    <option value="del" data-need="sel">Elimina selezione</option>
+    <option value="trim" data-need="sel">Rifila alla selezione</option>
+    <option value="silence" data-need="sel">Silenzia selezione</option>
+    <option value="reverse" data-need="sel">Inverti selezione</option>
+  </select>
+  <select class="menu" aria-label="Menu Livelli">
+    <option value="">Livelli</option>
+    <option value="normalize">Normalizza…</option>
+    <option value="gain">Volume…</option>
+  </select>
+  <select class="menu" aria-label="Menu Dissolvenze">
+    <option value="">Dissolvenze</option>
+    <option value="fadeIn">Fade in…</option>
+    <option value="fadeOut">Fade out…</option>
+  </select>
+</div>
+<dialog id="dlg">
+  <form method="dialog">
+    <h2 id="dTitle"></h2>
+    <label id="dCurveRow">Curva <select id="dCurve">
+      <option value="linear">Lineare</option>
+      <option value="log">Logaritmica (sale subito)</option>
+      <option value="exp">Esponenziale (sale tardi)</option>
+      <option value="s">A S (morbida)</option>
+      <option value="power">Potenza costante</option>
+    </select></label>
+    <canvas id="dGraph" width="320" height="160"></canvas>
+    <label id="dValueRow"><span id="dLabel"></span> <input id="dValue" type="number" step="0.1" inputmode="text"> dB</label>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

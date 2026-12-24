@@ -325,9 +325,10 @@ function encodeWav(audio, format) {
   }
   str('data'); u32(dataSize);
   for (let c = 0; c < nch; c++) {
-    const x = float ? ch[c] : quantize(ch[c], bytes * 8);
-    let p = o + c * bytes;
-    for (let i = 0; i < frames; i++, p += nch * bytes) {
+    let p = o + c * bytes, x;
+    for (let k = 0; k < frames; k++, p += nch * bytes) {
+      const i = k % 65536; // a pezzi, per non raddoppiare la memoria
+      if (!i) { x = ch[c].subarray(k, k + 65536); if (!float) x = quantize(x, bytes * 8); }
       if (float) { dv.setFloat32(p, x[i], true); continue; }
       const v = x[i];
       if (bytes === 2) dv.setInt16(p, v, true);
@@ -373,9 +374,10 @@ function encodeAiff(audio, format) {
   if (float) { str('fl32'); u16(0); }
   str('SSND'); u32(dataSize + 8); u32(0); u32(0);
   for (let c = 0; c < nch; c++) {
-    const x = float ? ch[c] : quantize(ch[c], bytes * 8);
-    let p = o + c * bytes;
-    for (let i = 0; i < frames; i++, p += nch * bytes) {
+    let p = o + c * bytes, x;
+    for (let k = 0; k < frames; k++, p += nch * bytes) {
+      const i = k % 65536; // a pezzi, per non raddoppiare la memoria
+      if (!i) { x = ch[c].subarray(k, k + 65536); if (!float) x = quantize(x, bytes * 8); }
       if (float) dv.setFloat32(p, x[i]);
       else if (bytes === 2) dv.setInt16(p, x[i]);
       else { u8[p] = (x[i] >> 16) & 255; u8[p + 1] = (x[i] >> 8) & 255; u8[p + 2] = x[i] & 255; }
@@ -419,7 +421,6 @@ function encodeFlac(audio, format) {
   const bits = Number(format), nch = ch.length, frames = ch[0].length, BLOCK = 4096;
   if (bits !== 16 && bits !== 24) throw new Error('Il FLAC si esporta a 16 o 24 bit');
   if (nch > 8 || rate > 655350) throw new Error('Formato non esprimibile in FLAC');
-  const data = ch.map((x) => quantize(x, bits));
   const u8 = new Uint8Array(Math.ceil(frames * nch * (bits / 8) * 1.05) + (Math.ceil(frames / BLOCK) + 1) * (32 + 8 * nch));
   let o = 0, acc = 0, used = 0;
   const put = (v, n) => { // n bit senza segno, al massimo 32
@@ -458,7 +459,7 @@ function encodeFlac(audio, format) {
     put(crc, 8);
 
     for (let c = 0; c < nch; c++) {
-      const x = data[c].subarray(start, start + n);
+      const x = quantize(ch[c].subarray(start, start + n), bits);
       // sceglie l'ordine del predittore con il residuo più piccolo
       let order = 0, best = Infinity;
       for (let k = 0; k <= Math.min(4, n - 1); k++) {
@@ -574,7 +575,7 @@ function makeBuf(ch) {
     for (let i = 0; i < n; i++) e[(i / PEAK) | 0] += x[i] * x[i];
     return e;
   });
-  return { ch, peaks, energy };
+  return { ch, peaks, energy, len: n, nch: ch.length };
 }
 
 const lengthOf = (segs) => segs.reduce((n, s) => n + s.len, 0);

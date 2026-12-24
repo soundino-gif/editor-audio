@@ -29,10 +29,7 @@ function segments(g, text, x, y, h, color) {
       g.save();
       g.translate(at, 0);
       for (const s in lines) {
-        const on = SEGMENTS[c].includes(s);
-        g.globalAlpha = on ? 1 : 0.07;
-        g.shadowColor = color;
-        g.shadowBlur = on ? h * 0.18 : 0;
+        g.globalAlpha = SEGMENTS[c].includes(s) ? 1 : 0.07; // bordi netti, senza alone
         bar(...lines[s]);
       }
       g.restore();
@@ -43,7 +40,7 @@ function segments(g, text, x, y, h, color) {
   return x + at;
 }
 
-// info: { time, rate, bits, float, nch, length, selection }; time, length e selection sono testi
+// info: { time, nch, length, selection }; time, length e selection sono testi
 function drawDisplay(g, w, h, d, info) {
   const main = '#5df5df', soft = '#ffc45a', pad = 11 * d;
   const label = (text, x, y, on = true) => {
@@ -54,13 +51,7 @@ function drawDisplay(g, w, h, d, info) {
     return x + g.measureText(text).width;
   };
   const small = 11 * d, y1 = 8 * d, big = h - small - 24 * d, y3 = h - small - 7 * d;
-  const x0 = segments(g, info.time, pad, y1, big, main) + 9 * d;
-  // a destra del tempo: frequenza e bit, in caratteri normali perché così piccoli si leggono meglio
-  g.font = `600 ${11.5 * d}px system-ui`;
-  g.textBaseline = 'alphabetic';
-  g.fillStyle = soft;
-  g.fillText(`${info.rate} kHz`, x0, y1 + 9 * d);
-  g.fillText(`${info.bits} bit${info.float ? ' float' : ''}`, x0, y1 + big + d);
+  segments(g, info.time, pad, y1, big, main);
   // sotto: selezione, durata, canali
   const x = segments(g, info.selection, label('SEL', pad, h - 7 * d) + 5 * d, y3, small, main);
   segments(g, info.length, label('DUR', x + 9 * d, h - 7 * d) + 5 * d, y3, small, main);

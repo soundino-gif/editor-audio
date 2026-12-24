@@ -184,8 +184,10 @@ test('spettro: frequenza e livello di una sinusoide', () => {
 
 test('generatore: livelli, periodo e pendenza dei rumori', () => {
   const rate = 48000, n = 480000;
+  let seed = 1; // casuale ma sempre uguale
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
   for (const type of ['sine', 'square', 'triangle', 'saw', 'sweep', 'white', 'pink', 'brown']) {
-    const x = generate(type, { rate, n, freq: 440, level: 0.5 });
+    const x = generate(type, { rate, n, freq: 440, level: 0.5, random });
     let top = 0, sum = 0;
     for (const v of x) { top = Math.max(top, Math.abs(v)); sum += v; }
     assert.ok(top <= 0.5 && top > 0.49, `${type} ${top}`);
@@ -193,7 +195,7 @@ test('generatore: livelli, periodo e pendenza dei rumori', () => {
   }
   // potenza per Hz: bianco piatto, rosa −3 dB/ottava, marrone −6 dB/ottava
   for (const [type, slope] of [['white', 0], ['pink', -3], ['brown', -6]]) {
-    const x = generate(type, { rate, n }), total = new Float64Array(4097);
+    const x = generate(type, { rate, n, random }), total = new Float64Array(4097);
     for (let i = 0; i + 8192 <= n; i += 8192) powers([x.subarray(i, i + 8192)], 8192).forEach((v, k) => { total[k] += v; });
     const band = (f) => { let s = 0, c = 0; for (let k = Math.round(f / 1.2 / 5.859); k < (f * 1.2) / 5.859; k++) { s += total[k]; c++; } return dB(s / c); };
     const octaves = Math.log2(8000 / 125), got = (band(8000) - band(125)) / octaves;

@@ -6,8 +6,7 @@ let sel = [0, 0];        // inizio e fine in campioni; uguali = solo cursore
 let view = [0, 1];       // parte visibile
 let clip = null;         // { segs, rate, nch }
 let undo = [], redo = [];
-let ctx = null, node = null, playing = null, looping = false;
-let loaded = null;       // audio già pronto per l'ascolto
+let ctx = null, nodes = [], playing = null, looping = false;
 let paused = null;       // { a, b, pos } dopo pausa
 let recording = null;    // registrazione in corso
 let input = null;        // ingresso aperto: monitor o registrazione
@@ -43,8 +42,8 @@ function time(n) {
 
 // ---------- disegno ----------
 
-function fit(cv) {
-  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+function fit(cv, fine = 1) {
+  const r = cv.getBoundingClientRect(), d = (devicePixelRatio || 1) * fine;
   const w = Math.round(r.width * d), h = Math.round(r.height * d);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const g = cv.getContext('2d');
@@ -203,7 +202,7 @@ function drawRuler() {
       g.fillStyle = chan < 0 || chan === c ? '#eef0f4' : '#555c6b';
       g.font = `bold ${14 * d}px system-ui`;
       g.textAlign = 'left';
-      g.fillText('LR'[c], 4 * d, lane * c + lane * 0.3);
+      g.fillText('LR'[c], 4 * d, mid);
       g.textAlign = 'right';
     }
   }
@@ -270,14 +269,14 @@ function clock(seconds) {
 }
 
 function drawClock() {
-  const [g, w, h, d] = fit($('clock'));
+  const [g, w, h, d] = fit($('clock'), 2); // più fitto dello schermo: resta nitido anche ingrandendo la pagina
   const short = (n) => (doc && !input ? clock(n / doc.rate).slice(3) : '--:--.---');
   const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
+  const bits = source?.info.match(/^\d+/)?.[0];
+  $('lRate').textContent = source ? `${String(source.rate / 1000).replace('.', ',')} kHz` : '';
+  $('lBits').textContent = bits ? `${bits} bit${source.info.includes('float') ? ' float' : ''}` : '';
   drawDisplay(g, w, h, d, {
     time: grid.on && doc && !input ? musical(position()) : clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
-    rate: source ? String(source.rate / 1000).replace('.', ',') : '--',
-    bits: source?.info.match(/^\d+/)?.[0] ?? '--',
-    float: !!source?.info.includes('float'),
     nch: source?.nch,
     length: live ? clock(live.frames / live.rate).slice(3) : short(total()),
     selection: short(sel[1] - sel[0]),
@@ -291,9 +290,9 @@ let measured = null, measuring = 0, tail = null; // misura da fermi; ultimi camp
 function drawSpectrum() {
   if ($('spec').hidden) return;
   const pick = (ch) => (chan >= 0 && !input ? [ch[chan]] : ch.slice(0, 2));
-  if (playing && loaded) {
+  if (playing) {
     const size = fftSize(doc.rate), end = Math.floor(position()) - playing.a, from = Math.max(0, end - size);
-    if (end - from > 256) spectrum.set(powers(pick(loaded.data).map((x) => x.subarray(from, end)), size), doc.rate, size, true);
+    if (end - from > 256) spectrum.set(powers(pick(render(doc.segs, doc.nch, playing.a + from, playing.a + end)), size), doc.rate, size, true);
     measured = null;
   } else if (!input) {
     const same = measured && doc && measured.segs === doc.segs && measured.a === sel[0] && measured.b === sel[1] && measured.chan === chan;
@@ -558,26 +557,53 @@ function position() {
   if (paused) return paused.pos;
   if (!playing) return sel[0];
   const len = playing.b - playing.a;
-  const p = playing.offset + (ctx.currentTime - playing.t0) * doc.rate;
-  return playing.a + Math.max(0, node.loop ? p % len : Math.min(p, len));
+  const p = playing.offset + Math.max(0, (ctx.currentTime - playing.t0) * doc.rate);
+  return playing.a + (playing.loop ? p % len : Math.min(p, len));
 }
 
 function halt() { // ferma il suono senza toccare lo stato dei tasti
   if (!playing) return;
+  clearInterval(playing.timer);
   playing = null;
-  node.onended = null;
-  node.stop();
+  for (const n of nodes) { n.onended = null; n.stop(); n.disconnect(); }
+  nodes = [];
 }
 
 function stop() {
   if (!playing && !paused) return;
   halt();
   paused = null;
-  loaded = null;
   spectrum.reset();
   measured = null;
   meter.rest();
   refresh();
+}
+
+// Mette in coda l'audio dei prossimi secondi, un pezzo alla volta: così un file
+// lungo non viene mai copiato per intero. I pezzi si attaccano al campione.
+function feed() {
+  const p = playing, rate = doc.rate, len = p.b - p.a;
+  while (playing === p && (p.loop || p.queued < len) && p.t0 + (p.queued - p.offset) / rate < ctx.currentTime + 3) {
+    const n = Math.min(rate, p.loop ? rate : len - p.queued);
+    const buf = ctx.createBuffer(doc.nch, n, rate);
+    for (let done = 0; done < n;) {
+      const from = (p.queued + done) % len, part = Math.min(n - done, len - from);
+      let at = done;
+      for (const s of slice(doc.segs, p.a + from, p.a + from + part)) {
+        for (let c = 0; c < doc.nch; c++) if (chan < 0 || c === chan) buf.copyToChannel(s.buf.ch[c].subarray(s.start, s.start + s.len), c, at);
+        at += s.len;
+      }
+      done += part;
+    }
+    const node = ctx.createBufferSource();
+    node.buffer = buf;
+    node.connect(ctx.destination);
+    node.start(p.t0 + (p.queued - p.offset) / rate);
+    p.queued += n;
+    const last = !p.loop && p.queued >= len;
+    node.onended = () => { nodes = nodes.filter((x) => x !== node); if (last) stop(); };
+    nodes.push(node);
+  }
 }
 
 // Un tocco sulla forma d'onda: se sta suonando, prosegue da quel punto.
@@ -615,23 +641,10 @@ function play() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const ac = context(doc.rate);
   ac.resume();
-  // saltando o riprendendo nello stesso tratto non si ricopia l'audio
-  if (!loaded || loaded.segs !== doc.segs || loaded.a !== a || loaded.b !== b || loaded.chan !== chan) {
-    loaded = null;
-    const data = render(doc.segs, doc.nch, a, b);
-    if (chan >= 0) data[1 - chan].fill(0);
-    const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
-    data.forEach((x, c) => buf.copyToChannel(x, c));
-    loaded = { segs: doc.segs, a, b, chan, data, buf };
-  }
-  const { data, buf } = loaded;
-  node = ac.createBufferSource();
-  node.buffer = buf;
-  node.loop = looping;
-  node.connect(ac.destination);
-  node.onended = () => stop();
-  node.start(0, (pos - a) / doc.rate);
-  playing = { a, b, offset: pos - a, t0: ac.currentTime };
+  // si parte su un campione esatto, con un attimo di margine
+  const t0 = Math.ceil((ac.currentTime + 0.02) * ac.sampleRate) / ac.sampleRate;
+  playing = { a, b, offset: pos - a, queued: pos - a, t0, loop: looping, timer: setInterval(() => feed(), 250) };
+  feed();
   say(ac.sampleRate !== doc.rate ? `Ascolto convertito a ${ac.sampleRate} Hz dal dispositivo; il file resta a ${doc.rate} Hz.` : '');
   let last = pos - a;
   const current = playing;
@@ -641,7 +654,9 @@ function play() {
     if (now !== last) {
       // i campioni passati dall'ultimo disegno, anche a cavallo del ciclo
       const from = now > last ? last : 0;
-      meter.feed(data.map((x) => x.subarray(Math.max(from, now - doc.rate), now)), doc.rate);
+      const heard = render(doc.segs, doc.nch, a + Math.max(from, now - doc.rate), a + now);
+      if (chan >= 0) heard[1 - chan].fill(0);
+      meter.feed(heard, doc.rate);
       last = now;
     }
     $('tPos').textContent = time(position());
@@ -655,6 +670,7 @@ function play() {
 // Uscendo dall'app si mette in pausa e si libera l'audio; la registrazione viene conservata.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden') return;
+  if (!recording) note();
   if (playing) pause();
   if (recording) finishRecording();
   else if (input) monitor();
@@ -745,6 +761,7 @@ async function finishRecording() {
     load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
     doc.marks = marks.filter((m) => m.at <= total());
     dirty = true;
+    remember();
     preferred = ['wav', '32f'];
     say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Ricordati di esportarla.`);
   } else say('Non è arrivato nessun audio.');
@@ -760,14 +777,25 @@ function load(audio, name, info) {
   meter.reset(doc.nch);
   chan = -1;
   grid.offset = 0;
+  remember();
+}
+
+// Memoria che servirà per un file aperto, circa: FLAC dalla sua intestazione, gli altri dal peso.
+function floatSize(u8) {
+  if (String.fromCharCode(...u8.subarray(0, 4)) !== 'fLaC') return u8.length * 1.33;
+  const total = (u8[21] & 15) * 2 ** 32 + u8[22] * 2 ** 24 + (u8[23] << 16) + (u8[24] << 8) + u8[25];
+  return total * (((u8[20] >> 1) & 7) + 1) * 4;
 }
 
 async function open(file) {
+  if (busy) return;
   stop();
   say('Apertura in corso…');
   await new Promise((r) => setTimeout(r, 30));
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const size = floatSize(bytes);
+    if (size > 1.2e9 && !confirm(`Questo file occuperà circa ${(size / 1e9).toFixed(1).replace('.', ',')} GB di memoria: l'iPad potrebbe chiudere l'app. Meglio dividerlo in parti più corte. Lo apro lo stesso?`)) return say();
     let audio = decodeFile(bytes), info;
     if (audio) info = `${audio.bits} bit${audio.float ? ' float' : ''}`;
     else {
@@ -854,13 +882,14 @@ async function save() {
     for (const [i, [a, b]] of pieces.entries()) {
       say(pieces.length > 1 ? `Preparo ${i + 1} di ${pieces.length}…` : 'Preparo il file…');
       await new Promise((r) => setTimeout(r, 30));
-      const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch, a, b) };
+      const segs = slice(doc.segs, a, b), one = segs.length === 1 && segs[0];
+      const audio = { rate: doc.rate, ch: one ? one.buf.ch.map((x) => x.subarray(one.start, one.start + one.len)) : render(doc.segs, doc.nch, a, b) };
       const marks = what === 'parts' ? [] : doc.marks.filter((m) => m.at >= a && m.at <= b).map((m) => ({ ...m, at: m.at - a }));
       const bytes = type === 'mp3' ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
         : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), marks)
         : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
       const suffix = what === 'parts' ? String(i + 1).padStart(2, '0') : what === 'sel' ? 'selezione' : 'modificato';
-      files.push([`${base}-${suffix}.${type}`, bytes]);
+      files.push([`${base}-${suffix}.${type}`, new Blob([bytes])]);
     }
     await deliver(files, what === 'file');
   } catch (e) {
@@ -877,7 +906,7 @@ async function deliver(files, whole) {
   if (installed && navigator.canShare?.({ files: list })) {
     try {
       await navigator.share({ files: list });
-      if (whole) dirty = false;
+      if (whole) { dirty = false; remember(); }
       return say(`Fatto: ${done}`);
     } catch (e) {
       if (e.name === 'AbortError') return say('Salvataggio annullato.');
@@ -890,19 +919,126 @@ async function deliver(files, whole) {
       }
     }
   }
-  const [name, bytes] = files.length > 1 ? [`${doc.name.replace(/\.[^.]*$/, '')}-parti.zip`, zipStore(files)] : files[0];
+  let [name, blob] = files[0];
+  if (files.length > 1) {
+    const all = [];
+    for (const [n, b] of files) all.push([n, new Uint8Array(await b.arrayBuffer())]);
+    name = `${doc.name.replace(/\.[^.]*$/, '')}-parti.zip`;
+    blob = new Blob([zipStore(all)]);
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes]));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  if (whole) dirty = false;
+  if (whole) { dirty = false; remember(); }
   say(`Esportazione richiesta: ${name}`);
 }
 $('rdlg').addEventListener('close', async () => {
   const args = ready;
   if ($('rdlg').returnValue === 'ok') await deliver(...args);
   ready = null;
+});
+
+// ---------- memoria e recupero del lavoro ----------
+
+const blocksOf = (segs) => segs.map((s) => s.buf);
+const historyBlocks = () => [...undo, ...redo, ...(clip ? [clip] : [])].flatMap((h) => blocksOf(h.segs));
+const weight = (b) => b.len * b.nch * 4;
+const missing = (segs) => blocksOf(segs).some((b) => !b.ch);
+let busy = false, noting = 0;
+
+// Fuori dalla memoria tutto ciò che serve solo all'annulla ed è già salvato.
+function lighten() {
+  if (!doc || busy) return;
+  const used = new Set(blocksOf(doc.segs));
+  for (const b of historyBlocks()) if (b.saved && !used.has(b)) b.ch = null;
+}
+
+// Il peso di ciò che sta solo nell'annulla, in memoria o in archivio.
+function trimHistory() {
+  const limit = store.ok ? 3e9 : 4e8;
+  for (;;) {
+    const used = new Set(doc ? blocksOf(doc.segs) : []);
+    const only = new Set(historyBlocks().filter((b) => !used.has(b) && (store.ok || b.ch)));
+    if ([...only].reduce((n, b) => n + weight(b), 0) <= limit || !undo.length) return;
+    undo.shift();
+  }
+}
+
+// Dopo ogni cambiamento: salva i blocchi nuovi e com'è fatto il documento.
+function remember() {
+  clearTimeout(noting);
+  noting = setTimeout(note, 300);
+}
+function note() {
+  clearTimeout(noting);
+  if (!doc || busy) { if (doc) remember(); return; }
+  trimHistory();
+  if (!store.ok) return;
+  const all = new Set([...blocksOf(doc.segs), ...historyBlocks()]);
+  for (const b of all) store.save(b);
+  const flat = (x) => ({ sel: x.sel, marks: x.marks, grid: x.grid, segs: x.segs.map((s) => ({ id: s.buf.id, start: s.start, len: s.len })) });
+  const { name, rate, nch, info } = doc;
+  store.state({ name, rate, nch, info, dirty, takes, preferred, when: Date.now(), grid: { ...grid }, doc: flat({ ...doc, sel }), undo: undo.map(flat) }, [...all].map((b) => b.id)).then(lighten);
+}
+
+// Rilegge dall'archivio i blocchi che mancano.
+async function fetchBlocks(segs) {
+  busy = true;
+  document.body.style.cursor = 'progress';
+  say('Un momento…');
+  try { for (const b of new Set(blocksOf(segs))) await store.load(b); }
+  finally { busy = false; document.body.style.cursor = ''; }
+  say();
+}
+
+// Prima di una modifica pesante: aspetta che il vecchio sia al sicuro nell'archivio.
+const heavy = () => store.ok && store.pending > 0 && [...new Set([...blocksOf(doc.segs), ...historyBlocks()])].reduce((n, b) => n + (b.ch ? weight(b) : 0), 0) > 5e8;
+async function settle() {
+  busy = true;
+  say('Un momento, libero memoria…');
+  await store.queue;
+  busy = false;
+  lighten();
+  say();
+}
+
+async function recover(state) {
+  busy = true;
+  say('Riprendo il lavoro…');
+  try {
+    const found = new Map();
+    const wake = async (x) => {
+      const segs = [];
+      for (const s of x.segs) {
+        if (!found.has(s.id)) found.set(s.id, await store.find(s.id));
+        segs.push({ buf: found.get(s.id), start: s.start, len: s.len });
+      }
+      return { ...x, segs };
+    };
+    const main = await wake(state.doc), past = [];
+    for (const x of state.undo) past.push(await wake(x));
+    for (const b of new Set(blocksOf(main.segs))) await store.load(b);
+    doc = { name: state.name, rate: state.rate, nch: state.nch, info: state.info, segs: main.segs, marks: main.marks };
+    sel = main.sel; undo = past; redo = []; chan = -1; paused = null;
+    dirty = state.dirty; takes = state.takes; preferred = state.preferred;
+    Object.assign(grid, state.grid);
+    view = [0, total()];
+    meter.reset(doc.nch);
+    say('Ecco il lavoro come l\'avevi lasciato. Ricordati di esportarlo.');
+  } catch (e) {
+    console.error(e);
+    say('Non sono riuscito a riprendere il lavoro.');
+  }
+  busy = false;
+  refresh();
+}
+
+store.open().then((state) => {
+  if (!state?.dirty || doc || recording || input) return;
+  $('cNote').textContent = `«${state.name}», ${new Date(state.when).toLocaleString('it', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. C'erano modifiche non esportate.`;
+  dialog('cdlg', null, () => recover(state));
 });
 
 // ---------- comandi ----------
@@ -918,14 +1054,20 @@ function commit(segs, newSel, marks = doc.marks) {
   redo = [];
   doc.segs = segs;
   sel = newSel;
+  remember();
   if (wasAll) setView(0, total());
   else setView(sel[0] - len / 2, sel[0] + len / 2);
   say();
   refresh();
 }
 
-function history(from, to) {
-  if (!from.length) return;
+async function history(from, to) {
+  if (!from.length || busy) return;
+  if (missing(from.at(-1).segs)) {
+    stop();
+    try { await fetchBlocks(from.at(-1).segs); }
+    catch (e) { console.error(e); return say('Non riesco a rileggere quella versione.'); }
+  }
   stop();
   dirty = true;
   const wasAll = view[0] === 0 && view[1] >= total();
@@ -935,18 +1077,28 @@ function history(from, to) {
   Object.assign(grid, step.grid); // solo per i cambi di tempo
   if (wasAll) setView(0, total());
   else setView(view[0], view[1]);
+  remember();
   refresh();
 }
 
-function apply(name, arg) {
+async function apply(name, arg) {
+  if (heavy()) await settle();
   // senza selezione, l'effetto vale per tutto il file
   const [a, b] = hasSel() ? sel : [0, total()];
   try {
-    const data = render(doc.segs, doc.nch, a, b);
+    const only = doc.segs.length === 1 ? doc.segs[0] : null, whole = only?.buf;
+    let data;
+    if (whole?.saved && store.ok && a === 0 && b === total() && whole.len === b) {
+      // tutto il file, già al sicuro nell'archivio: si modifica senza farne un'altra copia
+      stop();
+      data = whole.ch;
+      whole.ch = null;
+    } else data = render(doc.segs, doc.nch, a, b);
     effects[name](chan < 0 || name === 'swap' ? data : [data[chan]], arg);
     commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
   } catch (e) {
     console.error(e);
+    if (missing(doc.segs)) await fetchBlocks(doc.segs);
     say('Memoria insufficiente: prova con una selezione più corta.');
   }
 }
@@ -965,7 +1117,8 @@ function remove() {
   apply('silence');
 }
 
-function paste() {
+async function paste() {
+  if (missing(clip.segs)) await fetchBlocks(clip.segs);
   if (clip.rate !== doc.rate) return say('Gli appunti hanno una frequenza diversa da questo file: non posso incollare.');
   const n = lengthOf(clip.segs);
   if (chan >= 0) { // sovrascrive quel canale, senza spostare l'altro
@@ -997,6 +1150,7 @@ function addMark() {
   while (doc.marks.some((m) => m.name === `M${k}`)) k++;
   doc.marks = [...doc.marks, { at, name: `M${k}` }].sort((x, y) => x.at - y.at);
   dirty = true;
+  remember();
   refresh();
 }
 
@@ -1034,6 +1188,7 @@ $('mdlg').addEventListener('close', () => {
   const name = $('mName').value.trim() || editing.name;
   doc.marks = action === 'delete' ? doc.marks.filter((m) => m !== editing) : doc.marks.map((m) => (m === editing ? { ...m, name } : m));
   dirty = true;
+  remember();
   refresh();
 });
 
@@ -1049,10 +1204,8 @@ function nudge(edge, step) {
 }
 
 const actions = {
-  sDown: () => nudge(0, -1),
-  sUp: () => nudge(0, 1),
-  eDown: () => nudge(1, -1),
-  eUp: () => nudge(1, 1),
+  toStart: () => goTo(0),
+  toEnd: () => goTo(total()),
   export: askExport,
   mark: addMark,
   mPrev: () => jump(-1),
@@ -1106,7 +1259,7 @@ const actions = {
   normalize: () => ask('normalize', 'Normalizza', 'Picco massimo', -0.1),
   gain: () => ask('gain', 'Volume', 'Variazione', -3),
 };
-for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
+for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', () => { if (!busy) fn(); });
 for (const b of $('chans').children) b.addEventListener('click', () => {
   chan = Number(b.dataset.ch);
   const wasPlaying = !!playing;
@@ -1221,6 +1374,7 @@ function dialog(id, fill, done) { // apre la finestra; done solo se confermata
 async function process(title, op, args) {
   const [a, b] = region();
   stop();
+  if (heavy()) await settle();
   try {
     const data = render(doc.segs, doc.nch, a, b);
     const result = await work(title, op, chan < 0 ? data : [data[chan]], args);
@@ -1491,7 +1645,8 @@ function jog(dir, extend, fine) {
   refresh();
 }
 function goTo(n) {
-  if (playing) return seek(Math.min(n, total() - 1));
+  if (playing && n < total()) return seek(n);
+  stop();
   paused = null;
   sel = [n, n];
   const len = view[1] - view[0];
@@ -1499,8 +1654,32 @@ function goTo(n) {
   refresh();
 }
 
+// Avanti e indietro veloce: un tocco fa un passo, tenendo premuto si corre sempre di più.
+function hold(id, fn) {
+  let timer = 0, n = 0;
+  const end = () => { clearInterval(timer); timer = 0; };
+  $(id).addEventListener('pointerdown', (e) => {
+    if ($(id).disabled || busy) return;
+    try { $(id).setPointerCapture(e.pointerId); } catch {}
+    n = 0;
+    end();
+    fn(0);
+    timer = setInterval(() => { if ($(id).disabled || !doc) end(); else if (++n > 3) fn(n - 3); }, 100);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(type, end);
+  $(id).addEventListener('contextmenu', (e) => e.preventDefault());
+  $(id).addEventListener('click', (e) => { if (!e.detail && !busy) fn(0); }); // da tastiera
+}
+function wind(dir, n) {
+  const step = Math.max(1, Math.round(Math.min(doc.rate * (n > 20 ? 4 : n > 10 ? 2 : 1), total() / (n > 20 ? 25 : 50))));
+  goTo(Math.max(0, Math.min(total() - (playing ? 1 : 0), Math.floor(position()) + dir * step)));
+}
+hold('rew', (n) => wind(-1, n));
+hold('ffwd', (n) => wind(1, n));
+for (const [id, edge, dir] of [['sDown', 0, -1], ['sUp', 0, 1], ['eDown', 1, -1], ['eUp', 1, 1]]) hold(id, () => nudge(edge, dir));
+
 addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return;
+  if (busy || document.querySelector('dialog[open]')) return;
   const k = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
   const press = (id) => { if (!$(id).disabled) $(id).click(); };
   const free = { // comandi validi anche senza un file aperto

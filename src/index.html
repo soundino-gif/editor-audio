@@ -23,6 +23,7 @@ button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa
 .transport{display:flex;gap:8px;padding:5px;background:#12141a;border-radius:34px;border:1px solid var(--line)}
 .transport button{width:50px;height:50px;border-radius:50%;padding:0}
 .transport svg{width:22px;height:22px;fill:currentColor}
+.transport #mon{font-weight:700;font-size:15px}
 #play{color:#4fe08a}#pause{color:#ffc44d}#stop{color:#eef0f4}#rec{color:#ff4d45}
 #rec.on{background:#ff3b30;border-color:#ff8a84;color:#fff;animation:blink 1s infinite alternate}
 @keyframes blink{to{box-shadow:0 0 14px 4px rgba(255,59,48,.7)}}
@@ -48,6 +49,9 @@ dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .tools{gap:4px;padding:8px}
+#chans{display:flex;gap:4px;margin-right:6px}
+#chans[hidden]{display:none}
+#chans .tool{font-size:15px;font-weight:600}
 .tools i{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
 .tool{width:58px;height:58px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
 .tool svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -67,6 +71,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></button>
     <button id="pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
     <button id="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg></button>
+    <button id="mon" aria-label="Monitor ingresso" title="Monitor ingresso">IN</button>
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
@@ -90,6 +95,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
 <div class="bar tools">
+  <span id="chans" hidden><button class="tool" data-ch="-1">L+R</button><button class="tool" data-ch="0">L</button><button class="tool" data-ch="1">R</button></span>
   <button class="tool" id="undo" data-need="undo" title="Annulla" aria-label="Annulla"><svg viewBox="0 0 24 24"><path d="M9 7L4 11l5 4M4 11h10a5 5 0 010 10h-3"/></svg><span>Annulla</span></button>
   <button class="tool" id="redo" data-need="redo" title="Ripeti" aria-label="Ripeti"><svg viewBox="0 0 24 24"><path d="M15 7l5 4-5 4M20 11H10a5 5 0 000 10h3"/></svg><span>Ripeti</span></button>
   <i></i>

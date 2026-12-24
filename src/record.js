@@ -47,11 +47,12 @@ async function startRecorder(onData, wanted) {
     const source = ac.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ac, 'recorder', { channelCount: nch, channelCountMode: 'explicit', outputChannelCount: [nch] });
     const chunks = [];
+    let capturing = false;
     let done;
     node.port.onmessage = (e) => {
       if (!e.data) return done();
-      chunks.push(e.data);
-      onData(e.data, ac.sampleRate);
+      if (capturing) chunks.push(e.data);
+      onData(e.data, ac.sampleRate, capturing);
     };
     const mute = ac.createGain();
     mute.gain.value = 0; // nessun ritorno in cuffia, ma il nodo resta attivo
@@ -60,6 +61,7 @@ async function startRecorder(onData, wanted) {
       rate: ac.sampleRate,
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
+      start() { capturing = true; },
       async stop() {
         await new Promise((r) => { done = r; node.port.postMessage('stop'); setTimeout(r, 500); });
         stream.getTracks().forEach((t) => t.stop());

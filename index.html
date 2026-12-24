@@ -23,6 +23,7 @@ button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa
 .transport{display:flex;gap:8px;padding:5px;background:#12141a;border-radius:34px;border:1px solid var(--line)}
 .transport button{width:50px;height:50px;border-radius:50%;padding:0}
 .transport svg{width:22px;height:22px;fill:currentColor}
+.transport #mon{font-weight:700;font-size:15px}
 #play{color:#4fe08a}#pause{color:#ffc44d}#stop{color:#eef0f4}#rec{color:#ff4d45}
 #rec.on{background:#ff3b30;border-color:#ff8a84;color:#fff;animation:blink 1s infinite alternate}
 @keyframes blink{to{box-shadow:0 0 14px 4px rgba(255,59,48,.7)}}
@@ -48,6 +49,9 @@ dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .tools{gap:4px;padding:8px}
+#chans{display:flex;gap:4px;margin-right:6px}
+#chans[hidden]{display:none}
+#chans .tool{font-size:15px;font-weight:600}
 .tools i{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
 .tool{width:58px;height:58px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
 .tool svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -67,6 +71,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></button>
     <button id="pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
     <button id="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg></button>
+    <button id="mon" aria-label="Monitor ingresso" title="Monitor ingresso">IN</button>
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
@@ -90,6 +95,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
 <div class="bar tools">
+  <span id="chans" hidden><button class="tool" data-ch="-1">L+R</button><button class="tool" data-ch="0">L</button><button class="tool" data-ch="1">R</button></span>
   <button class="tool" id="undo" data-need="undo" title="Annulla" aria-label="Annulla"><svg viewBox="0 0 24 24"><path d="M9 7L4 11l5 4M4 11h10a5 5 0 010 10h-3"/></svg><span>Annulla</span></button>
   <button class="tool" id="redo" data-need="redo" title="Ripeti" aria-label="Ripeti"><svg viewBox="0 0 24 24"><path d="M15 7l5 4-5 4M20 11H10a5 5 0 000 10h3"/></svg><span>Ripeti</span></button>
   <i></i>
@@ -933,11 +939,12 @@ async function startRecorder(onData, wanted) {
     const source = ac.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ac, 'recorder', { channelCount: nch, channelCountMode: 'explicit', outputChannelCount: [nch] });
     const chunks = [];
+    let capturing = false;
     let done;
     node.port.onmessage = (e) => {
       if (!e.data) return done();
-      chunks.push(e.data);
-      onData(e.data, ac.sampleRate);
+      if (capturing) chunks.push(e.data);
+      onData(e.data, ac.sampleRate, capturing);
     };
     const mute = ac.createGain();
     mute.gain.value = 0; // nessun ritorno in cuffia, ma il nodo resta attivo
@@ -946,6 +953,7 @@ async function startRecorder(onData, wanted) {
       rate: ac.sampleRate,
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
+      start() { capturing = true; },
       async stop() {
         await new Promise((r) => { done = r; node.port.postMessage('stop'); setTimeout(r, 500); });
         stream.getTracks().forEach((t) => t.stop());
@@ -978,6 +986,8 @@ let undo = [], redo = [];
 let ctx = null, node = null, playing = null, looping = false;
 let paused = null;       // { a, b, pos } dopo pausa
 let recording = null;    // registrazione in corso
+let input = null;        // ingresso aperto: monitor o registrazione
+let chan = -1;           // canale su cui si lavora: -1 entrambi, 0 sinistro, 1 destro
 let dirty = false;       // modifiche non ancora esportate
 let takes = 0;
 
@@ -1055,7 +1065,16 @@ function draw() {
   for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
   if (hasSel()) {
     g.fillStyle = 'rgba(90,150,255,.28)';
-    g.fillRect(xOf(sel[0], w), 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), h);
+    g.fillRect(xOf(sel[0], w), chan === 1 ? h / 2 : 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), chan < 0 ? h : h / 2);
+  }
+  if (doc.nch === 2) {
+    if (chan >= 0) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, chan ? 0 : h / 2, w, h / 2); }
+    g.fillStyle = '#343a44';
+    g.fillRect(0, h / 2, w, d);
+    g.fillStyle = '#eef0f4';
+    g.font = `bold ${15 * d}px system-ui`;
+    g.fillText('L', 8 * d, 20 * d);
+    g.fillText('R', 8 * d, h / 2 + 20 * d);
   }
   g.fillStyle = '#e8eaee';
   if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
@@ -1076,12 +1095,17 @@ function refresh() {
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
   $('file').disabled = !!recording;
   $('open').classList.toggle('off', !!recording);
-  $('play').disabled = !need.doc || !!playing;
+  $('play').disabled = !need.doc || !!playing || !!input;
+  $('mon').classList.toggle('on', !!input);
+  $('mon').disabled = !!recording || opening;
   $('pause').disabled = !playing;
-  $('stop').disabled = !playing && !paused && !recording;
+  $('stop').disabled = !playing && !paused && !input;
   $('rec').classList.toggle('on', !!recording);
-  $('recRate').disabled = !!recording;
+  $('recRate').disabled = !!input;
   $('empty').style.display = doc || recording ? 'none' : '';
+  $('chans').hidden = !doc || doc.nch !== 2;
+  for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
+  if (chan >= 0) $('trim').disabled = true; // accorcerebbe anche l'altro canale
   if (doc) {
     $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
     for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
@@ -1220,7 +1244,7 @@ function pause() {
 }
 
 function play() {
-  if (playing || recording || !total()) return;
+  if (playing || recording || input || !total()) return;
   let a, b, pos;
   if (paused) ({ a, b, pos } = paused);
   else {
@@ -1234,6 +1258,7 @@ function play() {
   const ac = context(doc.rate);
   ac.resume();
   const data = render(doc.segs, doc.nch, a, b);
+  if (chan >= 0) data[1 - chan].fill(0);
   const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
   data.forEach((x, c) => buf.copyToChannel(x, c));
   node = ac.createBufferSource();
@@ -1265,42 +1290,77 @@ function play() {
 
 // ---------- registrazione ----------
 
-async function record() {
-  if (recording) return finishRecording();
-  if (dirty && !confirm('La registrazione apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+let opening = false, frames = 0;
+
+// Apre l'ingresso e muove i livelli, senza ancora registrare.
+async function openInput() {
+  if (input || opening) return input;
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.'); return null; }
   stop();
-  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) return say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.');
-  recording = {}; // blocca gli altri comandi mentre si chiede il permesso
+  opening = true;
   say('Chiedo il permesso per il microfono…');
   refresh();
-  let frames = 0;
   try {
     meter.reset();
-    const r = await startRecorder((data, rate) => {
+    input = await startRecorder((data, rate, capturing) => {
       meter.feed(data, rate);
-      frames += data[0].length;
-      $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
+      if (capturing) {
+        frames += data[0].length;
+        $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
+      }
       drawMeter();
     }, Number($('recRate').value) || undefined);
-    recording = r;
-    const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
-      : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
-    say(`● Registro: ${r.rate} Hz (${device}), 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
   } catch (e) {
     console.error(e);
-    recording = null;
-    say(e.name === 'NotAllowedError' ? 'Permesso per il microfono negato.' : `Non riesco a registrare: ${e.message || e.name}`);
+    say(e.name === 'NotAllowedError' ? 'Permesso per il microfono negato.' : `Non riesco ad aprire l'ingresso: ${e.message || e.name}`);
   }
+  opening = false;
+  refresh();
+  return input;
+}
+
+function inputInfo(r) {
+  const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
+    : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
+  return `${r.rate} Hz (${device}), ${r.nch === 1 ? 'mono' : 'stereo'}`;
+}
+
+async function closeInput() {
+  const r = input;
+  input = null;
+  const ch = await r.stop();
+  meter.reset(doc?.nch ?? 2);
+  return ch;
+}
+
+async function monitor() {
+  if (recording) return;
+  if (input) { await closeInput(); say(); }
+  else if (await openInput()) say(`Monitor ingresso: ${inputInfo(input)}. Tocca rec per registrare.`);
+  refresh();
+}
+
+async function record() {
+  if (recording) return finishRecording();
+  if (opening) return;
+  if (dirty && !confirm('La registrazione apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+  stop();
+  const r = await openInput();
+  if (!r) return;
+  recording = r;
+  frames = 0;
+  meter.reset(r.nch);
+  r.start();
+  say(`● Registro: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
   refresh();
 }
 
 async function finishRecording() {
-  if (!recording?.stop) return;
-  const r = recording;
-  recording = { };
-  const ch = await r.stop();
+  if (!input || recording !== input) return;
+  const r = input;
+  recording = {};
+  const ch = await closeInput();
   recording = null;
-  meter.rest();
   if (ch[0].length) {
     load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
     dirty = true;
@@ -1317,6 +1377,7 @@ function load(audio, name, info) {
   doc = { segs: [{ buf: makeBuf(audio.ch), start: 0, len }], rate: audio.rate, nch: audio.ch.length, name, info };
   sel = [0, 0]; view = [0, len]; undo = []; redo = []; paused = null; dirty = false;
   meter.reset(doc.nch);
+  chan = -1;
 }
 
 async function open(file) {
@@ -1422,7 +1483,7 @@ function apply(name, arg) {
   const [a, b] = hasSel() ? sel : [0, total()];
   try {
     const data = render(doc.segs, doc.nch, a, b);
-    effects[name](data, arg);
+    effects[name](chan < 0 ? data : [data[chan]], arg);
     commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
   } catch (e) {
     console.error(e);
@@ -1431,18 +1492,36 @@ function apply(name, arg) {
 }
 
 function copy() {
-  clip = { segs: slice(doc.segs, sel[0], sel[1]), rate: doc.rate, nch: doc.nch };
-  say(`Copiati ${time(sel[1] - sel[0])}`);
+  const n = sel[1] - sel[0];
+  if (chan < 0) clip = { segs: slice(doc.segs, sel[0], sel[1]), rate: doc.rate, nch: doc.nch };
+  else clip = { segs: [{ buf: makeBuf([render(doc.segs, doc.nch, sel[0], sel[1])[chan]]), start: 0, len: n }], rate: doc.rate, nch: 1 };
+  say(`Copiati ${time(n)}${chan < 0 ? '' : ` del canale ${'LR'[chan]}`}`);
   refresh();
 }
-const remove = () => commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]]);
+
+// Con un canale solo la durata non può cambiare: eliminare diventa silenziare.
+function remove() {
+  if (chan < 0) return commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]]);
+  apply('silence');
+}
 
 function paste() {
-  if (clip.rate !== doc.rate || clip.nch !== doc.nch) {
-    return say('Gli appunti hanno frequenza o canali diversi da questo file: non posso incollare.');
-  }
+  if (clip.rate !== doc.rate) return say('Gli appunti hanno una frequenza diversa da questo file: non posso incollare.');
   const n = lengthOf(clip.segs);
-  commit(splice(doc.segs, sel[0], sel[1], clip.segs), [sel[0], sel[0] + n]);
+  if (chan >= 0) { // sovrascrive quel canale, senza spostare l'altro
+    const a = sel[0], b = Math.min(total(), hasSel() ? Math.min(sel[1], a + n) : a + n);
+    if (b <= a) return say('Il cursore è alla fine del file.');
+    const data = render(doc.segs, doc.nch, a, b);
+    const source = render(clip.segs, clip.nch, 0, b - a);
+    data[chan].set(source[clip.nch === 1 ? 0 : chan]);
+    return commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [a, b]);
+  }
+  let segs = clip.segs;
+  if (clip.nch === 1 && doc.nch === 2) { // un canale solo va su entrambi
+    const [x] = render(clip.segs, 1);
+    segs = [{ buf: makeBuf([x, x]), start: 0, len: n }];
+  } else if (clip.nch !== doc.nch) return say('Gli appunti hanno un numero di canali diverso: scegli L o R per incollare.');
+  commit(splice(doc.segs, sel[0], sel[1], segs), [sel[0], sel[0] + n]);
 }
 
 // sposta un bordo della selezione di un campione
@@ -1464,7 +1543,8 @@ const actions = {
   export: save,
   play,
   pause,
-  stop: () => (recording ? finishRecording() : stop()),
+  stop: () => (recording ? finishRecording() : input ? monitor() : stop()),
+  mon: monitor,
   rec: record,
   loop: () => {
     looping = !looping;
@@ -1493,6 +1573,13 @@ const actions = {
   gain: () => ask('gain', 'Volume', 'Variazione', -3),
 };
 for (const [id, fn] of Object.entries(actions)) $(id)?.addEventListener('click', fn);
+for (const b of $('chans').children) b.addEventListener('click', () => {
+  chan = Number(b.dataset.ch);
+  const wasPlaying = !!playing;
+  if (playing) pause();
+  if (wasPlaying) play();
+  refresh();
+});
 
 // ---------- finestra dei parametri ----------
 
@@ -1514,7 +1601,7 @@ function drawCurve() {
 function ask(name, title, label, value) {
   pending = name;
   const fade = name.startsWith('fade');
-  $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}`;
+  $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
   $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
   $('dValueRow').style.display = fade ? 'none' : '';
   if (fade) drawCurve();

@@ -11,27 +11,35 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:dark;--bg:#15171b;--panel:#20242b;--line:#343a44;--text:#e8eaee;--dim:#8d95a3;--wave:#4fd1a5;--sel:rgba(90,150,255,.28);--head:#ffcc4d;--accent:#5a96ff}
+:root{color-scheme:dark;--bg:#111318;--line:#333a47;--text:#eef0f4;--dim:#8d95a3;--head:#ffcc4d;--accent:#5a96ff}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overscroll-behavior:none}
 body{background:var(--bg);color:var(--text);font:15px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:var(--panel);align-items:center}
-button,select,.btn{font:inherit;color:var(--text);background:#2c323c;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:0 13px;cursor:pointer;display:inline-flex;align-items:center}
-button:disabled,.off{opacity:.38;pointer-events:none}
-button.on,.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.gap{width:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:linear-gradient(#272c36,#1d2129);align-items:center}
+button,select,.btn{font:inherit;color:var(--text);background:linear-gradient(#353c49,#2a303b);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+button:active{transform:translateY(1px);filter:brightness(1.2)}
+button:disabled,select:disabled,.off{opacity:.38;pointer-events:none}
+button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa5ff;color:#fff}
+.transport{display:flex;gap:8px;padding:5px;background:#12141a;border-radius:34px;border:1px solid var(--line)}
+.transport button{width:50px;height:50px;border-radius:50%;padding:0}
+.transport svg{width:22px;height:22px;fill:currentColor}
+#play{color:#4fe08a}#pause{color:#ffc44d}#stop{color:#eef0f4}#rec{color:#ff4d45}
+#rec.on{background:#ff3b30;border-color:#ff8a84;color:#fff;animation:blink 1s infinite alternate}
+@keyframes blink{to{box-shadow:0 0 14px 4px rgba(255,59,48,.7)}}
+.gap{width:6px}
 .grow{flex:1}
-#info{color:var(--dim);padding:6px 12px;font-size:13px}
+#info{color:var(--dim);padding:6px 14px;font-size:13px}
 #main{flex:1;min-height:0;position:relative}
-canvas{display:block;width:100%;touch-action:none}
-#wave{height:100%}
-#over{height:52px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
-#times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+canvas{display:block;touch-action:none}
+#wave{position:absolute;left:0;top:0;width:calc(100% - 132px);height:100%}
+#meter{position:absolute;right:0;top:0;width:132px;height:100%;background:#181b22;border-left:1px solid var(--line)}
+#over{width:100%;height:52px;background:#181b22;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#empty{position:absolute;left:0;top:0;bottom:0;right:132px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
+#times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 14px;font-variant-numeric:tabular-nums;color:var(--dim)}
 #times b{color:var(--text);font-weight:600}
-#msg{min-height:22px;padding:0 12px 6px;color:var(--head);font-size:13px}
+#msg{min-height:22px;padding:0 14px 6px;color:var(--head);font-size:13px}
 input[type=file]{display:none}
-dialog{margin:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(370px,92vw)}
+dialog{margin:auto;background:#20242d;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(370px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog form{display:flex;flex-direction:column;gap:14px}
 dialog h2{font-size:17px}
@@ -43,7 +51,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 </head>
 <body>
 <div class="bar">
-  <label class="btn primary">Apri<input id="file" type="file"></label>
+  <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <select id="fmt" aria-label="Formato di esportazione">
     <optgroup label="WAV"><option value="wav-32f">WAV 32 bit float</option><option value="wav-24">WAV 24 bit</option><option value="wav-16">WAV 16 bit</option></optgroup>
     <optgroup label="AIFF (.aif)"><option value="aif-32f">AIF 32 bit float</option><option value="aif-24">AIF 24 bit</option><option value="aif-16">AIF 16 bit</option></optgroup>
@@ -51,7 +59,12 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   </select>
   <button id="export" data-need="doc">Esporta</button>
   <span class="gap"></span>
-  <button id="play" data-need="doc">▶︎ Ascolta</button>
+  <div class="transport">
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+    <button id="pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+    <button id="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg></button>
+    <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
+  </div>
   <button id="loop" data-need="doc">Ciclo</button>
   <span class="grow"></span>
   <button id="zin" data-need="doc">Zoom +</button>
@@ -63,7 +76,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <canvas id="over"></canvas>
 <div id="main">
   <canvas id="wave"></canvas>
-  <div id="empty">Tocca <b>&nbsp;Apri&nbsp;</b> per caricare un file WAV, AIFF, FLAC, MP3 o M4A.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
+  <canvas id="meter" aria-label="Indicatore di livello"></canvas>
+  <div id="empty">Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
 </div>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
@@ -110,6 +124,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   </form>
 </dialog>
 <script src="core.js"></script>
+<script src="meter.js"></script>
+<script src="record.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

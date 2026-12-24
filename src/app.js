@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const wave = $('wave'), over = $('over');
+const wave = $('wave'), over = $('over'), levels = $('meter');
 
 let doc = null;          // { segs, rate, nch, name, info }
 let sel = [0, 0];        // inizio e fine in campioni; uguali = solo cursore
@@ -7,6 +7,10 @@ let view = [0, 1];       // parte visibile
 let clip = null;         // { segs, rate, nch }
 let undo = [], redo = [];
 let ctx = null, node = null, playing = null, looping = false;
+let paused = null;       // { a, b, pos } dopo pausa
+let recording = null;    // registrazione in corso
+let dirty = false;       // modifiche non ancora esportate
+let takes = 0;
 
 let downloads = null;
 window.claude?.use?.('downloads').then((d) => { downloads = d; });
@@ -36,7 +40,9 @@ function drawWave(g, w, top, h, c, a, b) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
-  g.fillStyle = '#4fd1a5';
+  const ink = g.createLinearGradient(0, top, 0, top + h);
+  ink.addColorStop(0, '#8ef0d0'); ink.addColorStop(0.5, '#2fbf95'); ink.addColorStop(1, '#8ef0d0');
+  g.fillStyle = ink;
   if (per < 0.25) { // zoom al campione: ogni valore è un punto
     const x = (n) => ((n - a) / (b - a)) * w, r = Math.min(5, x(a + 1) / 5);
     g.strokeStyle = '#4fd1a5';
@@ -54,13 +60,19 @@ function drawWave(g, w, top, h, c, a, b) {
     const [lo, hi] = range(doc.segs, c, from, to);
     const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
     g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
-    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = '#4fd1a5'; }
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff5d5d'; g.fillRect(x, top, 1, 6); g.fillStyle = ink; }
   }
 }
 
 const xOf = (n, w) => ((n - view[0]) / (view[1] - view[0])) * w;
 
+function drawMeter() {
+  const [g, w, h, d] = fit(levels);
+  meter.draw(g, w, h, d);
+}
+
 function draw() {
+  drawMeter();
   const [g, w, h, d] = fit(wave);
   const [og, ow, oh] = fit(over);
   if (!doc) return;
@@ -71,7 +83,7 @@ function draw() {
   }
   g.fillStyle = '#e8eaee';
   if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
-  if (playing) { g.fillStyle = '#ffcc4d'; g.fillRect(xOf(position(), w), 0, 2 * d, h); }
+  if (playing || paused) { g.fillStyle = '#ffcc4d'; g.fillRect(xOf(position(), w), 0, 2 * d, h); }
 
   const n = Math.max(1, total());
   drawWave(og, ow, 0, oh, 0, 0, n);
@@ -84,13 +96,20 @@ function draw() {
 
 function refresh() {
   const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
+  if (recording) for (const k in need) need[k] = false;
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
   for (const m of document.querySelectorAll('.menu')) m.disabled = !need.doc;
-  $('empty').style.display = doc ? 'none' : '';
+  $('file').disabled = !!recording;
+  $('open').classList.toggle('off', !!recording);
+  $('play').disabled = !need.doc || !!playing;
+  $('pause').disabled = !playing;
+  $('stop').disabled = !playing && !paused && !recording;
+  $('rec').classList.toggle('on', !!recording);
+  $('empty').style.display = doc || recording ? 'none' : '';
   if (doc) {
     $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
     for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
-    if (!playing) $('tPos').textContent = time(sel[0]);
+    if (!playing) $('tPos').textContent = time(position());
   }
   draw();
 }
@@ -129,7 +148,6 @@ wave.addEventListener('pointerdown', (e) => {
   fingers.set(e.pointerId, e.clientX);
   if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
   if (fingers.size > 2) return;
-  stop();
   const s = sampleAt(e.clientX), r = wave.getBoundingClientRect();
   const near = (n) => Math.abs(xOf(n, r.width) - (e.clientX - r.left)) < 22;
   // vicino a un bordo della selezione lo si sposta, altrimenti se ne crea una nuova
@@ -194,26 +212,49 @@ function context(rate) {
 }
 
 function position() {
+  if (paused) return paused.pos;
   if (!playing) return sel[0];
-  let p = (ctx.currentTime - playing.t0) * doc.rate;
   const len = playing.b - playing.a;
-  p = node.loop ? p % len : Math.min(p, len);
-  return playing.a + Math.max(0, p);
+  const p = playing.offset + (ctx.currentTime - playing.t0) * doc.rate;
+  return playing.a + Math.max(0, node.loop ? p % len : Math.min(p, len));
 }
 
-function stop() {
+function halt() { // ferma il suono senza toccare lo stato dei tasti
   if (!playing) return;
   playing = null;
   node.onended = null;
   node.stop();
-  $('play').textContent = '▶︎ Ascolta';
+}
+
+function stop() {
+  if (!playing && !paused) return;
+  halt();
+  paused = null;
+  meter.rest();
+  refresh();
+}
+
+function pause() {
+  if (!playing) return;
+  const p = { a: playing.a, b: playing.b, pos: Math.floor(position()) };
+  halt();
+  paused = p;
+  meter.rest();
   refresh();
 }
 
 function play() {
-  if (playing) return stop();
-  const a = sel[0] >= total() ? 0 : sel[0];
-  const b = hasSel() ? sel[1] : total();
+  if (playing || recording || !total()) return;
+  let a, b, pos;
+  if (paused) ({ a, b, pos } = paused);
+  else {
+    a = sel[0] >= total() ? 0 : sel[0];
+    b = hasSel() ? sel[1] : total();
+    pos = a;
+    meter.reset(doc.nch);
+  }
+  paused = null;
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const ac = context(doc.rate);
   ac.resume();
   const data = render(doc.segs, doc.nch, a, b);
@@ -224,20 +265,81 @@ function play() {
   node.loop = looping;
   node.connect(ac.destination);
   node.onended = () => stop();
-  node.start();
-  playing = { a, b, t0: ac.currentTime };
-  $('play').textContent = '■ Ferma';
-  if (ac.sampleRate !== doc.rate) say(`Ascolto convertito a ${ac.sampleRate} Hz dal dispositivo; il file resta a ${doc.rate} Hz.`);
+  node.start(0, (pos - a) / doc.rate);
+  playing = { a, b, offset: pos - a, t0: ac.currentTime };
+  say(ac.sampleRate !== doc.rate ? `Ascolto convertito a ${ac.sampleRate} Hz dal dispositivo; il file resta a ${doc.rate} Hz.` : '');
+  let last = pos - a;
+  const current = playing;
   const tick = () => {
-    if (!playing) return;
+    if (playing !== current) return;
+    const now = Math.floor(position()) - a;
+    if (now !== last) {
+      // i campioni passati dall'ultimo disegno, anche a cavallo del ciclo
+      const from = now > last ? last : 0;
+      meter.feed(data.map((x) => x.subarray(Math.max(from, now - doc.rate), now)), doc.rate);
+      last = now;
+    }
     $('tPos').textContent = time(position());
     draw();
     requestAnimationFrame(tick);
   };
+  refresh();
   tick();
 }
 
+// ---------- registrazione ----------
+
+async function record() {
+  if (recording) return finishRecording();
+  if (dirty && !confirm('La registrazione apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+  stop();
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) return say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.');
+  recording = {}; // blocca gli altri comandi mentre si chiede il permesso
+  say('Chiedo il permesso per il microfono…');
+  refresh();
+  let frames = 0;
+  try {
+    meter.reset();
+    const r = await startRecorder((data, rate) => {
+      meter.feed(data, rate);
+      frames += data[0].length;
+      $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
+      drawMeter();
+    });
+    recording = r;
+    say(`● Registro: ${r.rate} Hz, 32 bit float, ${r.nch === 1 ? 'mono' : 'stereo'}. Tocca stop per finire.`);
+  } catch (e) {
+    console.error(e);
+    recording = null;
+    say(e.name === 'NotAllowedError' ? 'Permesso per il microfono negato.' : `Non riesco a registrare: ${e.message || e.name}`);
+  }
+  refresh();
+}
+
+async function finishRecording() {
+  if (!recording?.stop) return;
+  const r = recording;
+  recording = { };
+  const ch = await r.stop();
+  recording = null;
+  meter.rest();
+  if (ch[0].length) {
+    load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
+    dirty = true;
+    $('fmt').value = 'wav-32f';
+    say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Ricordati di esportarla.`);
+  } else say('Non è arrivato nessun audio.');
+  refresh();
+}
+
 // ---------- file ----------
+
+function load(audio, name, info) {
+  const len = audio.ch[0].length;
+  doc = { segs: [{ buf: makeBuf(audio.ch), start: 0, len }], rate: audio.rate, nch: audio.ch.length, name, info };
+  sel = [0, 0]; view = [0, len]; undo = []; redo = []; paused = null; dirty = false;
+  meter.reset(doc.nch);
+}
 
 async function open(file) {
   stop();
@@ -255,9 +357,7 @@ async function open(file) {
       info = 'da formato compresso';
     }
     if (!audio.ch[0].length) throw new Error('Il file non contiene audio');
-    const buf = makeBuf(audio.ch);
-    doc = { segs: [{ buf, start: 0, len: audio.ch[0].length }], rate: audio.rate, nch: audio.ch.length, name: file.name, info };
-    sel = [0, 0]; view = [0, total()]; undo = []; redo = [];
+    load(audio, file.name, info);
     // propone lo stesso formato e la stessa risoluzione del file aperto
     const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : 'wav';
     const depth = audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
@@ -284,6 +384,17 @@ async function save() {
       await downloads.save({ filename: zip, data: new Blob([zipStore(filename, bytes)]) });
       say(`Salvato ${zip}. In File, toccalo per estrarre ${filename}.`);
     } else {
+      const file = new File([bytes], filename);
+      const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+      if (installed && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          dirty = false;
+          return say(`Fatto: ${filename}`);
+        } catch (e) {
+          if (e.name === 'AbortError') return say('Salvataggio annullato.');
+        }
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([bytes]));
       a.download = filename;
@@ -291,6 +402,7 @@ async function save() {
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       say(`Esportazione richiesta: ${filename}`);
     }
+    dirty = false;
   } catch (e) {
     console.error(e);
     say(`Esportazione non riuscita: ${e.code === 'declined' ? 'salvataggio annullato' : e.message || e.code}`);
@@ -301,6 +413,7 @@ async function save() {
 
 function commit(segs, newSel) {
   stop();
+  dirty = true;
   const len = view[1] - view[0];
   const wasAll = view[0] === 0 && view[1] >= total();
   undo.push({ segs: doc.segs, sel });
@@ -317,6 +430,7 @@ function commit(segs, newSel) {
 function history(from, to) {
   if (!from.length) return;
   stop();
+  dirty = true;
   const wasAll = view[0] === 0 && view[1] >= total();
   to.push({ segs: doc.segs, sel });
   ({ segs: doc.segs, sel } = from.pop());
@@ -355,7 +469,6 @@ function paste() {
 
 // sposta un bordo della selezione di un campione
 function nudge(edge, step) {
-  stop();
   const s = [...sel];
   if (!hasSel()) s[0] = s[1] = Math.max(0, Math.min(total(), sel[0] + step));
   else s[edge] = Math.max(edge ? s[0] : 0, Math.min(edge ? total() : s[1], s[edge] + step));
@@ -372,14 +485,21 @@ const actions = {
   eUp: () => nudge(1, 1),
   export: save,
   play,
-  loop: () => { looping = !looping; $('loop').classList.toggle('on', looping); if (playing) { stop(); play(); } },
+  pause,
+  stop: () => (recording ? finishRecording() : stop()),
+  rec: record,
+  loop: () => {
+    looping = !looping;
+    $('loop').classList.toggle('on', looping);
+    if (playing) { pause(); play(); }
+  },
   zin: () => zoom(0.5),
   zout: () => zoom(2),
   zsel: () => setView(sel[0], sel[1]),
   zall: () => setView(0, total()),
   undo: () => history(undo, redo),
   redo: () => history(redo, undo),
-  all: () => { stop(); sel = [0, total()]; refresh(); },
+  all: () => { sel = [0, total()]; refresh(); },
   cut: () => { copy(); remove(); },
   copy,
   paste,
@@ -423,7 +543,6 @@ function drawCurve() {
 }
 
 function ask(name, title, label, value) {
-  stop();
   pending = name;
   const fade = name.startsWith('fade');
   $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}`;
@@ -448,8 +567,8 @@ $('file').addEventListener('change', (e) => {
   e.target.value = '';
 });
 addEventListener('keydown', (e) => {
-  if (!doc || $('dlg').open) return;
-  if (e.code === 'Space') { e.preventDefault(); play(); }
+  if (!doc || recording || $('dlg').open) return;
+  if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }
   const k = e.key.toLowerCase();
   const id = e.metaKey || e.ctrlKey
     ? { z: e.shiftKey ? 'redo' : 'undo', x: 'cut', c: 'copy', v: 'paste', a: 'all' }[k]
@@ -457,6 +576,7 @@ addEventListener('keydown', (e) => {
   if (id) { e.preventDefault(); if ($(id) ? !$(id).disabled : id === 'all' || hasSel()) actions[id](); }
 });
 new ResizeObserver(draw).observe($('main'));
+addEventListener('beforeunload', (e) => { if (dirty || recording) e.preventDefault(); });
 // copia locale dell'app, per usarla senza internet
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 refresh();

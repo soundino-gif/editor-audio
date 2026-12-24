@@ -7,6 +7,7 @@ let view = [0, 1];       // parte visibile
 let clip = null;         // { segs, rate, nch }
 let undo = [], redo = [];
 let ctx = null, node = null, playing = null, looping = false;
+let loaded = null;       // audio già pronto per l'ascolto
 let paused = null;       // { a, b, pos } dopo pausa
 let recording = null;    // registrazione in corso
 let input = null;        // ingresso aperto: monitor o registrazione
@@ -324,6 +325,7 @@ wave.addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) {
   wave.addEventListener(type, (e) => {
     fingers.delete(e.pointerId);
+    if (type === 'pointerup' && drag && !drag.moved) seek(sel[0]);
     if (!fingers.size) { drag = null; pinch = null; }
   });
 }
@@ -381,8 +383,21 @@ function stop() {
   if (!playing && !paused) return;
   halt();
   paused = null;
+  loaded = null;
   meter.rest();
   refresh();
+}
+
+// Un tocco sulla forma d'onda: se sta suonando, prosegue da quel punto.
+function seek(pos) {
+  if (playing && pos < total()) {
+    halt();
+    paused = { a: 0, b: total(), pos };
+    play();
+  } else if (paused) {
+    paused = null;
+    refresh();
+  }
 }
 
 function pause() {
@@ -408,10 +423,16 @@ function play() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const ac = context(doc.rate);
   ac.resume();
-  const data = render(doc.segs, doc.nch, a, b);
-  if (chan >= 0) data[1 - chan].fill(0);
-  const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
-  data.forEach((x, c) => buf.copyToChannel(x, c));
+  // saltando o riprendendo nello stesso tratto non si ricopia l'audio
+  if (!loaded || loaded.segs !== doc.segs || loaded.a !== a || loaded.b !== b || loaded.chan !== chan) {
+    loaded = null;
+    const data = render(doc.segs, doc.nch, a, b);
+    if (chan >= 0) data[1 - chan].fill(0);
+    const buf = ac.createBuffer(doc.nch, b - a, doc.rate);
+    data.forEach((x, c) => buf.copyToChannel(x, c));
+    loaded = { segs: doc.segs, a, b, chan, data, buf };
+  }
+  const { data, buf } = loaded;
   node = ac.createBufferSource();
   node.buffer = buf;
   node.loop = looping;

@@ -123,3 +123,29 @@ test('DC offset, inversione di fase, livello medio', () => {
   const direct = Math.sqrt(x.slice(3, 900).reduce((a, v) => a + v * v, 0) / 897);
   assert.ok(Math.abs(core.rmsRange(segs, 0, 3, 900) - direct) < 1e-9);
 });
+
+test('filtri passa-alto e passa-basso', () => {
+  const rate = 48000;
+  const sine = (f) => Float32Array.from({ length: rate }, (_, i) => Math.sin((2 * Math.PI * f * i) / rate));
+  const level = (type, slope, f) => {
+    const d = [sine(f)];
+    core.effects.filter(d, { type, freq: 1000, slope, rate });
+    const tail = d[0].subarray(rate / 2);
+    return 10 * Math.log10((2 * tail.reduce((a, v) => a + v * v, 0)) / tail.length);
+  };
+  for (const [type, pass, cut] of [['low', 100, 8000], ['high', 8000, 125]]) {
+    assert.ok(Math.abs(level(type, 24, pass)) < 0.1);
+    assert.ok(Math.abs(level(type, 12, 1000) + 3) < 0.1);
+    assert.ok(level(type, 12, cut) < -35 && level(type, 24, cut) < -70);
+  }
+});
+
+test('esporta MP3 leggibile', () => {
+  const lib = new Function(fs.readFileSync(path.join(__dirname, '../vendor/lame.min.js'), 'utf8') + ';return lamejs;')();
+  const x = Float32Array.from({ length: 44100 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100));
+  const out = path.join(dir, 'a.mp3');
+  fs.writeFileSync(out, core.encodeMp3({ rate: 44100, ch: [x, x] }, 320, lib));
+  const ref = reference(out);
+  assert.ok(Math.abs(ref.length / 2 - 44100) < 3000);
+  assert.ok(Math.abs(core.peakOf([ref]) - 0.5) < 0.03);
+});

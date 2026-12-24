@@ -13,6 +13,7 @@ let input = null;        // ingresso aperto: monitor o registrazione
 let chan = -1;           // canale su cui si lavora: -1 entrambi, 0 sinistro, 1 destro
 let dirty = false;       // modifiche non ancora esportate
 let takes = 0;
+let preferred = ['wav', '32f']; // formato proposto in Esporta
 
 let downloads = null;
 window.claude?.use?.('downloads').then((d) => { downloads = d; });
@@ -101,7 +102,39 @@ function drawMeter() {
   meter.draw(g, w, h, d);
 }
 
+// Bordo sinistro con la scala in dB della forma d'onda.
+function drawRuler() {
+  const [g, w, h, d] = fit($('ruler'));
+  const nch = doc ? doc.nch : 2, lane = h / nch;
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
+  for (let c = 0; c < nch; c++) {
+    const mid = lane * c + lane / 2, amp = lane / 2 - 2;
+    g.font = `${10 * d}px system-ui`;
+    for (const v of [0, -3, -6, -12, -24]) {
+      for (const sign of v === -24 || lane < 220 * d && v === -3 ? [] : [1, -1]) {
+        const y = mid - sign * 10 ** (v / 20) * amp;
+        g.fillStyle = '#8d95a3';
+        g.fillText(String(v), w - 9 * d, Math.max(lane * c + 7 * d, Math.min(lane * (c + 1) - 7 * d, y)));
+        g.fillStyle = '#4a5262';
+        g.fillRect(w - 6 * d, y, 6 * d, d);
+      }
+    }
+    g.fillStyle = '#8d95a3';
+    g.fillText('−∞', w - 9 * d, mid);
+    if (c) { g.fillStyle = '#333a47'; g.fillRect(0, lane * c, w, d); }
+    if (nch === 2) {
+      g.fillStyle = chan < 0 || chan === c ? '#eef0f4' : '#555c6b';
+      g.font = `bold ${14 * d}px system-ui`;
+      g.textAlign = 'left';
+      g.fillText('LR'[c], 4 * d, lane * c + lane * 0.3);
+      g.textAlign = 'right';
+    }
+  }
+}
+
 function draw() {
+  drawRuler();
   drawMeter();
   const [g, w, h, d] = fit(wave);
   const [og, ow, oh] = fit(over);
@@ -115,10 +148,6 @@ function draw() {
     if (chan >= 0) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, chan ? 0 : h / 2, w, h / 2); }
     g.fillStyle = '#343a44';
     g.fillRect(0, h / 2, w, d);
-    g.fillStyle = '#eef0f4';
-    g.font = `bold ${15 * d}px system-ui`;
-    g.fillText('L', 8 * d, 20 * d);
-    g.fillText('R', 8 * d, h / 2 + 20 * d);
   }
   g.fillStyle = '#e8eaee';
   if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
@@ -425,7 +454,7 @@ async function finishRecording() {
   if (ch[0].length) {
     load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
     dirty = true;
-    $('fmt').value = 'wav-32f';
+    preferred = ['wav', '32f'];
     say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Ricordati di esportarla.`);
   } else say('Non è arrivato nessun audio.');
   refresh();
@@ -459,9 +488,9 @@ async function open(file) {
     if (!audio.ch[0].length) throw new Error('Il file non contiene audio');
     load(audio, file.name, info);
     // propone lo stesso formato e la stessa risoluzione del file aperto
-    const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : 'wav';
-    const depth = audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
-    $('fmt').value = `${type}-${depth}`;
+    const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : /\.mp3$/i.test(file.name) ? 'mp3' : 'wav';
+    const depth = type === 'mp3' ? '320' : audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
+    preferred = [type, depth];
     say();
   } catch (e) {
     console.error(e);
@@ -470,13 +499,58 @@ async function open(file) {
   refresh();
 }
 
+const QUALITY = {
+  wav: [['32f', '32 bit float'], ['24', '24 bit'], ['16', '16 bit']],
+  aif: [['32f', '32 bit float'], ['24', '24 bit'], ['16', '16 bit']],
+  flac: [['24', '24 bit'], ['16', '16 bit']],
+  mp3: [['320', '320 kbit/s'], ['256', '256 kbit/s'], ['192', '192 kbit/s'], ['128', '128 kbit/s']],
+};
+const mp3Rate = (r) => ([32000, 44100, 48000].includes(r) ? r : r % 11025 === 0 ? 44100 : 48000);
+
+function fillQuality(value) {
+  const list = QUALITY[$('xType').value];
+  $('xDepth').replaceChildren(...list.map(([v, label]) => new Option(label, v)));
+  if (list.some(([v]) => v === value)) $('xDepth').value = value;
+  $('xNote').textContent = $('xType').value !== 'mp3' ? `Frequenza: ${doc.rate} Hz`
+    : `Frequenza: ${mp3Rate(doc.rate)} Hz${mp3Rate(doc.rate) !== doc.rate ? ' (convertita)' : ''}. Codificatore LAME, licenza LGPL: lame.sourceforge.net`;
+}
+
+function askExport() {
+  $('xType').value = preferred[0];
+  fillQuality(preferred[1]);
+  $('xdlg').returnValue = '';
+  $('xdlg').showModal();
+}
+$('xType').addEventListener('change', () => fillQuality($('xDepth').value));
+$('xdlg').addEventListener('close', () => {
+  if ($('xdlg').returnValue !== 'ok') return;
+  preferred = [$('xType').value, $('xDepth').value];
+  save();
+});
+
+async function resample(audio, rate) {
+  if (audio.rate === rate) return audio;
+  const nch = audio.ch.length;
+  const ac = new OfflineAudioContext(nch, Math.round((audio.ch[0].length * rate) / audio.rate), rate);
+  const buf = ac.createBuffer(nch, audio.ch[0].length, audio.rate);
+  audio.ch.forEach((x, c) => buf.copyToChannel(x, c));
+  const source = ac.createBufferSource();
+  source.buffer = buf;
+  source.connect(ac.destination);
+  source.start();
+  const out = await ac.startRendering();
+  return { rate, ch: Array.from({ length: nch }, (_, c) => out.getChannelData(c)) };
+}
+
 async function save() {
   say('Preparo il file…');
   await new Promise((r) => setTimeout(r, 30));
   try {
-    const [type, depth] = $('fmt').value.split('-');
-    const encode = { wav: encodeWav, aif: encodeAiff, flac: encodeFlac }[type];
-    const bytes = encode({ rate: doc.rate, ch: render(doc.segs, doc.nch) }, depth);
+    const [type, depth] = preferred;
+    const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch) };
+    const bytes = type === 'mp3'
+      ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
+      : { wav: encodeWav, aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
     const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
     if (downloads) {
       // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
@@ -601,7 +675,9 @@ const actions = {
   sUp: () => nudge(0, 1),
   eDown: () => nudge(1, -1),
   eUp: () => nudge(1, 1),
-  export: save,
+  export: askExport,
+  hipass: () => askFilter('high'),
+  lopass: () => askFilter('low'),
   play,
   pause,
   stop: () => (recording ? finishRecording() : input ? monitor() : stop()),
@@ -659,9 +735,17 @@ function drawCurve() {
   g.stroke();
 }
 
+let filterType = 'high';
+function askFilter(type) {
+  filterType = type;
+  ask('filter', type === 'high' ? 'Passa-alto' : 'Passa-basso', 'Taglio', type === 'high' ? 80 : Math.min(12000, Math.round(doc.rate / 4)));
+}
+
 function ask(name, title, label, value) {
   pending = name;
-  const fade = name.startsWith('fade');
+  const fade = name.startsWith('fade'), filter = name === 'filter';
+  $('dSlopeRow').style.display = filter ? '' : 'none';
+  $('dUnit').textContent = filter ? 'Hz' : 'dB';
   $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
   $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
   $('dValueRow').style.display = fade ? 'none' : '';
@@ -675,6 +759,10 @@ $('dlg').addEventListener('close', () => {
   if ($('dlg').returnValue !== 'ok') return;
   if (pending.startsWith('fade')) return apply(pending, $('dCurve').value);
   const db = parseFloat($('dValue').value.replace(',', '.'));
+  if (pending === 'filter') {
+    if (!(db >= 5 && db < doc.rate / 2)) return say(`Scrivi una frequenza tra 5 e ${Math.floor(doc.rate / 2) - 1} Hz.`);
+    return apply('filter', { type: filterType, freq: db, slope: Number($('dSlope').value), rate: doc.rate });
+  }
   if (!Number.isFinite(db) || Math.abs(db) > 96) return say('Scrivi un valore in dB tra −96 e 96.');
   apply(pending, db);
 });
@@ -684,7 +772,7 @@ $('file').addEventListener('change', (e) => {
   e.target.value = '';
 });
 addEventListener('keydown', (e) => {
-  if (!doc || recording || $('dlg').open) return;
+  if (!doc || recording || $('dlg').open || $('xdlg').open) return;
   if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }
   const k = e.key.toLowerCase();
   const id = e.metaKey || e.ctrlKey

@@ -384,6 +384,25 @@ function encodeAiff(audio, format) {
   return u8;
 }
 
+// MP3 con la libreria lamejs; accetta mono o stereo a 32, 44,1 o 48 kHz.
+function encodeMp3(audio, kbps, lib) {
+  const { ch, rate } = audio;
+  if (ch.length > 2) throw new Error('L\'MP3 accetta solo mono o stereo');
+  if (![32000, 44100, 48000].includes(rate)) throw new Error('Frequenza non valida per MP3');
+  const encoder = new lib.Mp3Encoder(ch.length, rate, kbps);
+  const pcm = ch.map((x) => Int16Array.from(quantize(x, 16)));
+  const parts = [];
+  for (let i = 0; i < pcm[0].length; i += 1152) {
+    const out = encoder.encodeBuffer(...pcm.map((x) => x.subarray(i, i + 1152)));
+    if (out.length) parts.push(out);
+  }
+  parts.push(encoder.flush());
+  const u8 = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) { u8.set(p, o); o += p.length; }
+  return u8;
+}
+
 function crcTable(bits, poly) {
   const top = 1 << (bits - 1), mask = (1 << bits) - 1;
   return Array.from({ length: 256 }, (_, i) => {
@@ -603,6 +622,24 @@ const effects = {
   reverse(ch) { for (const x of ch) x.reverse(); },
   silence(ch) { for (const x of ch) x.fill(0); },
   invert(ch) { for (const x of ch) for (let i = 0; i < x.length; i++) x[i] = -x[i]; },
+  // Butterworth: 12 dB/ottava (una cella) o 24 dB/ottava (due celle)
+  filter(ch, { type, freq, slope, rate }) {
+    if (!(freq > 0 && freq < rate / 2)) throw new RangeError('Frequenza di taglio fuori intervallo');
+    const w = (2 * Math.PI * freq) / rate, cos = Math.cos(w);
+    for (const q of slope === 24 ? [0.5411961, 1.306563] : [Math.SQRT1_2]) {
+      const alpha = Math.sin(w) / (2 * q), a0 = 1 + alpha;
+      const b1 = (type === 'high' ? -(1 + cos) : 1 - cos) / a0;
+      const b0 = Math.abs(b1) / 2, a1 = (-2 * cos) / a0, a2 = (1 - alpha) / a0;
+      for (const x of ch) {
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (let i = 0; i < x.length; i++) {
+          const v = x[i], y = b0 * v + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+          x2 = x1; x1 = v; y2 = y1; y1 = y;
+          x[i] = y;
+        }
+      }
+    }
+  },
   dcOffset(ch) { // toglie il valore medio, canale per canale
     for (const x of ch) {
       let sum = 0;
@@ -657,5 +694,5 @@ function rmsRange(segs, c, a, b) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }

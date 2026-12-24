@@ -149,3 +149,18 @@ test('esporta MP3 leggibile', () => {
   assert.ok(Math.abs(ref.length / 2 - 44100) < 3000);
   assert.ok(Math.abs(core.peakOf([ref]) - 0.5) < 0.03);
 });
+
+test('marker: spostamento e salvataggio nel WAV', () => {
+  const m = require('../src/marks.js');
+  const marks = [{ at: 10, name: 'inizio' }, { at: 500, name: 'è qui' }, { at: 900, name: 'M3' }];
+  assert.deepStrictEqual(m.shiftMarks(marks, 100, 600, 0).map((x) => x.at), [10, 100, 400]);
+  assert.deepStrictEqual(m.shiftMarks(marks, 100, 100, 50).map((x) => x.at), [10, 550, 950]);
+  const audio = { rate: 48000, ch: [new Float32Array(1000).fill(0.25)] };
+  for (const format of ['16', '24', '32f']) {
+    const out = path.join(dir, `m-${format}.wav`);
+    fs.writeFileSync(out, m.wavWithMarks(core.encodeWav(audio, format), marks));
+    assert.deepStrictEqual(m.readWavMarks(new Uint8Array(fs.readFileSync(out))), marks);
+    assert.strictEqual(load(out).ch[0].length, 1000);
+    assert.strictEqual(reference(out).length, 1000);
+  }
+});

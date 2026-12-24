@@ -78,6 +78,12 @@ function drawWave(g, w, top, h, c, a, b) {
     const from = Math.floor(a + x * per), to = Math.max(from + 1, Math.floor(a + (x + 1) * per));
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
+    paintColumn(g, x, mid, amp, lo, hi, rmsRange(doc.segs, c, from, to));
+    if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
+  }
+}
+
+function paintColumn(g, x, mid, amp, lo, hi, level) {
     const y1 = mid - Math.max(-1, Math.min(1, hi)) * amp, y2 = mid - Math.max(-1, Math.min(1, lo)) * amp;
     g.fillStyle = WAVE.peak; // picchi: azzurro, più trasparente in punta
     for (const [part, alpha] of WAVE.edge) {
@@ -86,13 +92,69 @@ function drawWave(g, w, top, h, c, a, b) {
     }
     g.globalAlpha = 1;
     // dentro, il livello medio: verde, poi giallo, poi rosso al centro
-    const rms = Math.min(1, rmsRange(doc.segs, c, from, to)) * amp;
+    const rms = Math.min(1, level) * amp;
     for (const [part, color] of WAVE.body) {
       const top1 = Math.max(y1, mid - rms * part), bottom = Math.min(y2, mid + rms * part);
       if (bottom > top1) { g.fillStyle = color; g.fillRect(x, top1, 1, bottom - top1); }
     }
-    if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
+}
+
+// Mentre si registra: riassunto ogni 256 campioni; sopra tutta la ripresa,
+// al centro gli ultimi 10 secondi che scorrono.
+let live = null; // { rate, frames, ch: [[min, max, rms, ...]], marks: [] }
+
+function liveFeed(data) {
+  data.forEach((x, c) => {
+    for (let i = 0; i < x.length; i += 256) {
+      let lo = 1e9, hi = -1e9, sum = 0;
+      const stop = Math.min(x.length, i + 256);
+      for (let k = i; k < stop; k++) {
+        if (x[k] < lo) lo = x[k];
+        if (x[k] > hi) hi = x[k];
+        sum += x[k] * x[k];
+      }
+      live.ch[c].push(lo, hi, Math.sqrt(sum / (stop - i)));
+    }
+  });
+  live.frames += data[0].length;
+}
+
+// disegna le voci [a, b) del riassunto lungo w pixel
+function liveLane(g, list, w, top, h, a, b) {
+  const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w, count = list.length / 3;
+  g.fillStyle = '#343a44';
+  g.fillRect(0, Math.round(mid), w, 1);
+  for (let x = 0; x < w; x++) {
+    const from = Math.floor(a + x * per), to = Math.min(count, Math.max(from + 1, Math.floor(a + (x + 1) * per)));
+    if (from >= count) break;
+    let lo = 1e9, hi = -1e9, sum = 0;
+    for (let k = from; k < to; k++) {
+      lo = Math.min(lo, list[3 * k]);
+      hi = Math.max(hi, list[3 * k + 1]);
+      sum += list[3 * k + 2] ** 2;
+    }
+    paintColumn(g, x, mid, amp, lo, hi, Math.sqrt(sum / (to - from)));
   }
+}
+
+function drawLive(g, w, h, d, og, ow, oh) {
+  const nch = live.ch.length, count = live.ch[0].length / 3;
+  const span = (10 * live.rate) / 256, start = Math.max(0, count - span);
+  live.ch.forEach((list, c) => liveLane(g, list, w, (h / nch) * c, h / nch, start, start + span));
+  for (const m of live.marks) flag(g, ((m.at / 256 - start) / span) * w, h, d, m.name);
+  g.fillStyle = '#ff3b30';
+  g.fillRect(Math.min(w - 2 * d, ((count - start) / span) * w), 0, 2 * d, h);
+  if (count) liveLane(og, live.ch[0], ow, 0, oh, 0, count);
+}
+
+function flag(g, x, h, d, name) {
+  g.fillStyle = '#ff9f1a';
+  g.fillRect(x, 0, d, h);
+  g.font = `bold ${11 * d}px system-ui`;
+  g.textBaseline = 'middle';
+  g.fillRect(x, 0, g.measureText(name).width + 10 * d, 18 * d);
+  g.fillStyle = '#15171b';
+  g.fillText(name, x + 5 * d, 9.5 * d);
 }
 
 const xOf = (n, w) => ((n - view[0]) / (view[1] - view[0])) * w;
@@ -138,6 +200,7 @@ function draw() {
   drawMeter();
   const [g, w, h, d] = fit(wave);
   const [og, ow, oh] = fit(over);
+  if (live) return drawLive(g, w, h, d, og, ow, oh);
   if (!doc) return;
   for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
   if (hasSel()) {
@@ -153,8 +216,12 @@ function draw() {
   if (!hasSel()) g.fillRect(xOf(sel[0], w), 0, d, h);
   if (playing || paused) { g.fillStyle = '#ffcc4d'; g.fillRect(xOf(position(), w), 0, 2 * d, h); }
 
+  for (const m of doc.marks) flag(g, xOf(m.at, w), h, d, m.name);
+
   const n = Math.max(1, total());
   drawWave(og, ow, 0, oh, 0, 0, n);
+  og.fillStyle = '#ff9f1a';
+  for (const m of doc.marks) og.fillRect((m.at / n) * ow, 0, 2 * d, oh);
   og.fillStyle = 'rgba(90,150,255,.35)';
   og.fillRect((sel[0] / n) * ow, 0, ((sel[1] - sel[0]) / n) * ow, oh);
   og.strokeStyle = '#e8eaee';
@@ -174,6 +241,8 @@ function refresh() {
   $('pause').disabled = !playing;
   $('stop').disabled = !playing && !paused && !input;
   $('rec').classList.toggle('on', !!recording);
+  $('mark').disabled = !(live || (total() && !recording));
+  $('mPrev').disabled = $('mNext').disabled = !!recording || !doc?.marks.length;
   $('recRate').disabled = !!input;
   $('empty').style.display = doc || recording ? 'none' : '';
   $('chans').hidden = !doc || doc.nch !== 2;
@@ -216,7 +285,9 @@ function startPinch() {
 }
 
 wave.addEventListener('pointerdown', (e) => {
-  if (!doc) return;
+  if (!doc || recording) return;
+  const hit = markAt(e);
+  if (hit) return editMark(hit);
   wave.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, e.clientX);
   if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
@@ -395,6 +466,7 @@ async function openInput() {
     input = await startRecorder((data, rate, capturing) => {
       meter.feed(data, rate);
       if (capturing) {
+        if (live) { liveFeed(data); draw(); }
         frames += data[0].length;
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
@@ -440,7 +512,9 @@ async function record() {
   recording = r;
   frames = 0;
   meter.reset(r.nch);
+  live = { rate: r.rate, frames: 0, ch: Array.from({ length: r.nch }, () => []), marks: [] };
   r.start();
+  refresh();
   say(`● Registro: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
   refresh();
 }
@@ -450,9 +524,12 @@ async function finishRecording() {
   const r = input;
   recording = {};
   const ch = await closeInput();
+  const marks = live?.marks ?? [];
+  live = null;
   recording = null;
   if (ch[0].length) {
     load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
+    doc.marks = marks.filter((m) => m.at <= total());
     dirty = true;
     preferred = ['wav', '32f'];
     say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Ricordati di esportarla.`);
@@ -464,7 +541,7 @@ async function finishRecording() {
 
 function load(audio, name, info) {
   const len = audio.ch[0].length;
-  doc = { segs: [{ buf: makeBuf(audio.ch), start: 0, len }], rate: audio.rate, nch: audio.ch.length, name, info };
+  doc = { marks: [], segs: [{ buf: makeBuf(audio.ch), start: 0, len }], rate: audio.rate, nch: audio.ch.length, name, info };
   sel = [0, 0]; view = [0, len]; undo = []; redo = []; paused = null; dirty = false;
   meter.reset(doc.nch);
   chan = -1;
@@ -487,6 +564,7 @@ async function open(file) {
     }
     if (!audio.ch[0].length) throw new Error('Il file non contiene audio');
     load(audio, file.name, info);
+    doc.marks = readWavMarks(bytes).filter((m) => m.at <= total());
     // propone lo stesso formato e la stessa risoluzione del file aperto
     const type = /\.aiff?$|\.aifc$/i.test(file.name) ? 'aif' : /\.flac$/i.test(file.name) ? 'flac' : /\.mp3$/i.test(file.name) ? 'mp3' : 'wav';
     const depth = type === 'mp3' ? '320' : audio.float || audio.bits === 32 ? (type === 'flac' ? '24' : '32f') : audio.bits === 16 ? '16' : '24';
@@ -511,7 +589,7 @@ function fillQuality(value) {
   const list = QUALITY[$('xType').value];
   $('xDepth').replaceChildren(...list.map(([v, label]) => new Option(label, v)));
   if (list.some(([v]) => v === value)) $('xDepth').value = value;
-  $('xNote').textContent = $('xType').value !== 'mp3' ? `Frequenza: ${doc.rate} Hz`
+  $('xNote').textContent = $('xType').value !== 'mp3' ? `Frequenza: ${doc.rate} Hz${doc.marks.length && $('xType').value !== 'wav' ? '. I marker si salvano solo nel WAV.' : ''}`
     : `Frequenza: ${mp3Rate(doc.rate)} Hz${mp3Rate(doc.rate) !== doc.rate ? ' (convertita)' : ''}. Codificatore LAME, licenza LGPL: lame.sourceforge.net`;
 }
 
@@ -550,7 +628,8 @@ async function save() {
     const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch) };
     const bytes = type === 'mp3'
       ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
-      : { wav: encodeWav, aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
+      : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), doc.marks)
+      : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
     const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
     if (downloads) {
       // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
@@ -585,12 +664,13 @@ async function save() {
 
 // ---------- comandi ----------
 
-function commit(segs, newSel) {
+function commit(segs, newSel, marks = doc.marks) {
   stop();
   dirty = true;
   const len = view[1] - view[0];
   const wasAll = view[0] === 0 && view[1] >= total();
-  undo.push({ segs: doc.segs, sel });
+  undo.push({ segs: doc.segs, sel, marks: doc.marks });
+  doc.marks = marks;
   if (undo.length > 30) undo.shift();
   redo = [];
   doc.segs = segs;
@@ -606,8 +686,8 @@ function history(from, to) {
   stop();
   dirty = true;
   const wasAll = view[0] === 0 && view[1] >= total();
-  to.push({ segs: doc.segs, sel });
-  ({ segs: doc.segs, sel } = from.pop());
+  to.push({ segs: doc.segs, sel, marks: doc.marks });
+  ({ segs: doc.segs, sel, marks: doc.marks } = from.pop());
   if (wasAll) setView(0, total());
   else setView(view[0], view[1]);
   refresh();
@@ -636,7 +716,7 @@ function copy() {
 
 // Con un canale solo la durata non può cambiare: eliminare diventa silenziare.
 function remove() {
-  if (chan < 0) return commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]]);
+  if (chan < 0) return commit(splice(doc.segs, sel[0], sel[1]), [sel[0], sel[0]], shiftMarks(doc.marks, sel[0], sel[1], 0));
   apply('silence');
 }
 
@@ -656,8 +736,61 @@ function paste() {
     const [x] = render(clip.segs, 1);
     segs = [{ buf: makeBuf([x, x]), start: 0, len: n }];
   } else if (clip.nch !== doc.nch) return say('Gli appunti hanno un numero di canali diverso: scegli L o R per incollare.');
-  commit(splice(doc.segs, sel[0], sel[1], segs), [sel[0], sel[0] + n]);
+  commit(splice(doc.segs, sel[0], sel[1], segs), [sel[0], sel[0] + n], shiftMarks(doc.marks, sel[0], sel[1], n));
 }
+
+function addMark() {
+  if (recording) {
+    if (!live) return;
+    live.marks.push({ at: live.frames, name: `M${live.marks.length + 1}` });
+    return draw();
+  }
+  if (!total()) return;
+  const at = Math.floor(position());
+  if (doc.marks.some((m) => m.at === at)) return;
+  let k = 1;
+  while (doc.marks.some((m) => m.name === `M${k}`)) k++;
+  doc.marks = [...doc.marks, { at, name: `M${k}` }].sort((x, y) => x.at - y.at);
+  dirty = true;
+  refresh();
+}
+
+// porta il cursore al marker precedente o successivo
+function jump(dir) {
+  const here = sel[0];
+  const list = doc.marks.filter((m) => (dir > 0 ? m.at > here : m.at < here));
+  const m = dir > 0 ? list[0] : list.at(-1);
+  if (!m) return say(dir > 0 ? 'Nessun marker più avanti.' : 'Nessun marker più indietro.');
+  const playingNow = !!playing;
+  stop();
+  sel = [m.at, m.at];
+  const len = view[1] - view[0];
+  if (m.at < view[0] || m.at > view[1]) setView(m.at - len / 2, m.at + len / 2);
+  if (playingNow) play();
+  refresh();
+}
+
+function markAt(e) { // toccata la bandierina di un marker
+  const r = wave.getBoundingClientRect();
+  if (e.clientY - r.top > 26) return null;
+  return doc.marks.findLast((m) => { const x = e.clientX - r.left - xOf(m.at, r.width); return x > -8 && x < 40; });
+}
+
+let editing = null;
+function editMark(m) {
+  editing = m;
+  $('mName').value = m.name;
+  $('mdlg').returnValue = '';
+  $('mdlg').showModal();
+}
+$('mdlg').addEventListener('close', () => {
+  const action = $('mdlg').returnValue;
+  if (action !== 'ok' && action !== 'delete') return;
+  const name = $('mName').value.trim() || editing.name;
+  doc.marks = action === 'delete' ? doc.marks.filter((m) => m !== editing) : doc.marks.map((m) => (m === editing ? { ...m, name } : m));
+  dirty = true;
+  refresh();
+});
 
 // sposta un bordo della selezione di un campione
 function nudge(edge, step) {
@@ -676,6 +809,9 @@ const actions = {
   eDown: () => nudge(1, -1),
   eUp: () => nudge(1, 1),
   export: askExport,
+  mark: addMark,
+  mPrev: () => jump(-1),
+  mNext: () => jump(1),
   hipass: () => askFilter('high'),
   lopass: () => askFilter('low'),
   play,
@@ -699,7 +835,8 @@ const actions = {
   copy,
   paste,
   del: remove,
-  trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]]),
+  trim: () => commit(slice(doc.segs, sel[0], sel[1]), [0, sel[1] - sel[0]],
+    doc.marks.filter((m) => m.at >= sel[0] && m.at <= sel[1]).map((m) => ({ ...m, at: m.at - sel[0] }))),
   silence: () => apply('silence'),
   reverse: () => apply('reverse'),
   invert: () => apply('invert'),
@@ -772,7 +909,9 @@ $('file').addEventListener('change', (e) => {
   e.target.value = '';
 });
 addEventListener('keydown', (e) => {
-  if (!doc || recording || $('dlg').open || $('xdlg').open) return;
+  if ($('dlg').open || $('xdlg').open || $('mdlg').open) return;
+  if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) return addMark();
+  if (!doc || recording) return;
   if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }
   const k = e.key.toLowerCase();
   const id = e.metaKey || e.ctrlKey

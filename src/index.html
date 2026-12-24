@@ -50,6 +50,7 @@ dialog label{display:flex;gap:10px;align-items:center}
 dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
+.mk{color:#ffb03a}
 .tools{gap:4px;padding:8px}
 #chans{display:flex;gap:4px;margin-right:6px}
 #chans[hidden]{display:none}
@@ -113,6 +114,9 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
+  <button id="mPrev" class="mk" aria-label="Marker precedente">◀⚑</button>
+  <button id="mark" class="mk">⚑ Marker</button>
+  <button id="mNext" class="mk" aria-label="Marker successivo">⚑▶</button>
   <select id="recRate" aria-label="Frequenza di registrazione">
     <option value="">Rec: automatica</option><option value="44100">Rec 44,1 kHz</option><option value="48000">Rec 48 kHz</option>
     <option value="88200">Rec 88,2 kHz</option><option value="96000">Rec 96 kHz</option><option value="176400">Rec 176,4 kHz</option><option value="192000">Rec 192 kHz</option>
@@ -134,6 +138,13 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
   </form>
 </dialog>
+<dialog id="mdlg">
+  <form method="dialog">
+    <h2>Marker</h2>
+    <label>Nome <input id="mName" type="text" maxlength="30" style="width:100%"></label>
+    <div class="row"><button value="delete" style="margin-right:auto">Elimina</button><button value="cancel">Annulla</button><button value="ok" class="primary">Salva</button></div>
+  </form>
+</dialog>
 <dialog id="xdlg">
   <form method="dialog">
     <h2>Esporta</h2>
@@ -146,6 +157,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <script src="../vendor/lame.min.js"></script>
 <script src="core.js"></script>
 <script src="meter.js"></script>
+<script src="marks.js"></script>
 <script src="record.js"></script>
 <script src="app.js"></script>
 </body>

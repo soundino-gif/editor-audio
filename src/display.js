@@ -45,22 +45,25 @@ function segments(g, text, x, y, h, color) {
 
 // info: { time, rate, bits, float, nch, length, selection }; time, length e selection sono testi
 function drawDisplay(g, w, h, d, info) {
-  const main = '#5df5df', soft = '#ffc45a', pad = 14 * d;
+  const main = '#5df5df', soft = '#ffc45a', pad = 11 * d;
   const label = (text, x, y, on = true) => {
-    g.font = `600 ${10 * d}px system-ui`;
+    g.font = `600 ${9 * d}px system-ui`;
     g.textBaseline = 'alphabetic';
-    g.fillStyle = on ? '#7fb8b2' : '#2a3a3c';
+    g.fillStyle = on ? '#8fc9c2' : '#2a3a3c';
     g.fillText(text, x, y);
     return x + g.measureText(text).width;
   };
-  const big = Math.min(h * 0.36, (w - 2 * pad) / (segments(g, info.time, 0, 0, 100, null) / 100 + 0.08));
-  segments(g, info.time, pad, 10 * d, big, main);
-  const small = 15 * d, y2 = 10 * d + big + (h - big - 10 * d) * 0.24, y3 = 10 * d + big + (h - big - 10 * d) * 0.66;
-  let x = label('HZ', segments(g, info.rate, pad, y2, small, soft) + 2 * d, y2 + small);
-  x = label('BIT', segments(g, info.bits, x + 12 * d, y2, small, soft) + 2 * d, y2 + small);
-  label('FLOAT', x + 5 * d, y2 + small, info.float);
-  label('STEREO', w - pad - 40 * d, y2 + 5 * d, info.nch === 2);
-  label('MONO', w - pad - 40 * d, y2 + small + 2 * d, info.nch === 1);
-  segments(g, info.selection, label('SEL', pad, y3 + small) + 6 * d, y3, small, main);
-  segments(g, info.length, label('DURATA', w / 2, y3 + small) + 6 * d, y3, small, main);
+  const small = 11 * d, y1 = 8 * d, big = h - small - 24 * d, y3 = h - small - 7 * d;
+  const x0 = segments(g, info.time, pad, y1, big, main) + 9 * d;
+  // a destra del tempo: frequenza e bit, in caratteri normali perché così piccoli si leggono meglio
+  g.font = `600 ${11.5 * d}px system-ui`;
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = soft;
+  g.fillText(`${info.rate} kHz`, x0, y1 + 9 * d);
+  g.fillText(`${info.bits} bit${info.float ? ' float' : ''}`, x0, y1 + big + d);
+  // sotto: selezione, durata, canali
+  const x = segments(g, info.selection, label('SEL', pad, h - 7 * d) + 5 * d, y3, small, main);
+  segments(g, info.length, label('DUR', x + 9 * d, h - 7 * d) + 5 * d, y3, small, main);
+  label('STEREO', w - pad - 36 * d, h - 7 * d, info.nch === 2);
+  if (info.nch === 1) { g.clearRect(w - pad - 37 * d, y3, 48 * d, h - y3); label('MONO', w - pad - 36 * d, h - 7 * d); }
 }

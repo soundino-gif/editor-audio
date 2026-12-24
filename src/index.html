@@ -2,11 +2,11 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>Editor audio</title>
+<title>SounDino Studio</title>
 <meta name="claude:search" content="Editor audio nel browser: si apre un file, si vede la forma d'onda, si seleziona, si taglia, si incolla e si applicano dissolvenze e normalizzazione, poi si esporta in WAV. Pensato per il tocco su tablet.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Editor audio">
+<meta name="apple-mobile-web-app-title" content="SounDino Studio">
 <meta name="theme-color" content="#20242b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -29,18 +29,23 @@ button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa
 @keyframes blink{to{box-shadow:0 0 14px 4px rgba(255,59,48,.7)}}
 .gap{width:6px}
 .grow{flex:1}
-header{display:grid;grid-template:"files lcd" auto "tools lcd" 1fr / 1fr 350px;background:#1d2129}
-.files{grid-area:files}
-header .tools{grid-area:tools;align-content:flex-start}
-#lcd{grid-area:lcd;margin:8px 10px 8px 0;border-radius:12px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 10px #000,0 0 0 1px #3a4250;display:flex;flex-direction:column;min-height:138px}
-#clock{flex:1;width:100%;min-height:0;height:0}
-#info{color:#7fb8b2;padding:0 14px 7px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .bar{padding:6px 8px}
+.files{flex-wrap:nowrap;gap:6px}
+.files button,.files .btn{white-space:nowrap;padding:0 12px}
+#lcd{width:248px;height:58px;flex:none;border-radius:9px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 8px #000,0 0 0 1px #3a4250}
+#clock{width:100%;height:100%}
+#info{text-align:center;font-size:16px;font-weight:600;color:#fff;background:#14171d;border-top:1px solid var(--line);padding:4px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#brand{flex:1;min-width:0;flex-direction:column;gap:1px;background:none;border:0;box-shadow:none;overflow:hidden}
+#brand b,#empty h1{background:linear-gradient(90deg,#5df5df,#3db4e6 55%,#8f9dff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#brand b{font-size:18px;letter-spacing:.3px}
+#brand span{font-size:11px;color:var(--dim)}
+#empty h1{font-size:44px;line-height:1.2}
+#adlg p{line-height:1.5;color:var(--dim);font-size:14px;user-select:text;-webkit-user-select:text}
 #timebar{width:calc(100% - 196px);margin-left:46px;height:26px;background:#181b22}
 #spec{width:100%;height:210px;background:#14171d;border-top:1px solid var(--line)}
 #spec[hidden]{display:none}
 #dlg.wide{width:min(620px,94vw)}
-@media(max-width:1150px){header{grid-template:"files lcd" auto "tools tools" auto / 1fr 350px}.files{align-content:center}#lcd{height:150px}}
-@media(max-width:700px){header{grid-template:"files" auto "lcd" auto "tools" auto / 1fr}#lcd{margin:8px}}
+@media(max-width:760px){.files{flex-wrap:wrap}}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
 #ruler{position:absolute;left:0;top:0;width:46px;height:100%;background:#181b22;border-right:2px solid #4a5262}
@@ -62,13 +67,13 @@ dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .mk{color:#ffb03a}
-.tools{gap:4px;padding:8px}
-#chans{display:flex;gap:4px;margin-right:6px}
+.tools{gap:3px}
+#chans{display:flex;gap:3px;margin-right:2px}
 #chans[hidden]{display:none}
 #chans .tool{font-size:15px;font-weight:600}
-.tools i{width:1px;align-self:stretch;background:var(--line);margin:0 3px}
-.tool{width:58px;height:58px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
-.tool svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tools i{width:1px;align-self:stretch;background:var(--line);margin:0 1px}
+.tool{width:50px;height:54px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
+.tool svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -76,11 +81,12 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div class="bar files">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <button id="export" data-need="doc">Esporta</button>
-  <span class="grow"></span>
+  <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da SounDino</span></button>
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
   <button id="zsel" data-need="sel">Zoom selezione</button>
   <button id="zall" data-need="doc">Tutto</button>
+  <div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas></div>
 </div>
 <div class="bar tools">
   <span id="chans" hidden><button class="tool" data-ch="-1">L+R</button><button class="tool" data-ch="0">L</button><button class="tool" data-ch="1">R</button></span>
@@ -111,15 +117,15 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="generate" title="Generatore" aria-label="Generatore di forme d'onda e rumori"><svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s4 8 6 0M18 6v12M21 9v6"/></svg><span>Genera</span></button>
   <button class="tool" id="spectrum" title="Analizzatore di spettro" aria-label="Analizzatore di spettro"><svg viewBox="0 0 24 24"><path d="M4 20V10M8 20V5M12 20V9M16 20v-7M20 20v-4"/></svg><span>Spettro</span></button>
 </div>
-<div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas><div id="info">Nessun file aperto</div></div>
 </header>
+<div id="info">Nessun file aperto</div>
 <canvas id="over"></canvas>
 <canvas id="timebar" aria-hidden="true"></canvas>
 <div id="main">
   <canvas id="ruler" aria-hidden="true"></canvas>
   <canvas id="wave"></canvas>
   <canvas id="meter" aria-label="Indicatore di livello"></canvas>
-  <div id="empty">Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
+  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da SounDino</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
 </div>
 <canvas id="spec" hidden aria-label="Spettro"></canvas>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
@@ -181,6 +187,15 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <h2>Marker</h2>
     <label>Nome <input id="mName" type="text" maxlength="30" style="width:100%"></label>
     <div class="row"><button value="delete" style="margin-right:auto">Elimina</button><button value="cancel">Annulla</button><button value="ok" class="primary">Salva</button></div>
+  </form>
+</dialog>
+<dialog id="adlg">
+  <form method="dialog">
+    <h2>SounDino Studio</h2>
+    <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da SounDino.</p>
+    <p>soundino-gif.github.io/editor-audio</p>
+    <p style="font-size:12px">Esportazione MP3: LAME (lamejs), licenza LGPL, lame.sourceforge.net</p>
+    <div class="row"><button class="primary">Chiudi</button></div>
   </form>
 </dialog>
 <dialog id="xdlg">

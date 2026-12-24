@@ -237,7 +237,7 @@ function drawClock() {
   const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
   drawDisplay(g, w, h, d, {
     time: clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
-    rate: source ? String(source.rate).padStart(6, ' ') : '------',
+    rate: source ? String(source.rate / 1000).replace('.', ',') : '--',
     bits: source?.info.match(/^\d+/)?.[0] ?? '--',
     float: !!source?.info.includes('float'),
     nch: source?.nch,
@@ -998,6 +998,7 @@ const actions = {
   invert: () => apply('invert'),
   swap: () => apply('swap'),
   generate: askGenerate,
+  brand: () => $('adlg').showModal(),
   spectrum: () => {
     $('spec').hidden = !$('spec').hidden;
     $('spectrum').classList.toggle('on', !$('spec').hidden);

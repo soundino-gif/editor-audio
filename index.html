@@ -29,7 +29,18 @@ button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa
 @keyframes blink{to{box-shadow:0 0 14px 4px rgba(255,59,48,.7)}}
 .gap{width:6px}
 .grow{flex:1}
-#info{color:var(--dim);padding:6px 14px;font-size:13px}
+header{display:grid;grid-template:"files lcd" auto "tools lcd" 1fr / 1fr 350px;background:#1d2129}
+.files{grid-area:files}
+header .tools{grid-area:tools;align-content:flex-start}
+#lcd{grid-area:lcd;margin:8px 10px 8px 0;border-radius:12px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 10px #000,0 0 0 1px #3a4250;display:flex;flex-direction:column;min-height:138px}
+#clock{flex:1;width:100%;min-height:0;height:0}
+#info{color:#7fb8b2;padding:0 14px 7px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timebar{width:calc(100% - 178px);margin-left:46px;height:26px;background:#181b22}
+#spec{width:100%;height:210px;background:#14171d;border-top:1px solid var(--line)}
+#spec[hidden]{display:none}
+#dlg.wide{width:min(620px,94vw)}
+@media(max-width:1150px){header{grid-template:"files lcd" auto "tools tools" auto / 1fr 350px}.files{align-content:center}#lcd{height:150px}}
+@media(max-width:700px){header{grid-template:"files" auto "lcd" auto "tools" auto / 1fr}#lcd{margin:8px}}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
 #ruler{position:absolute;left:0;top:0;width:46px;height:100%;background:#181b22;border-right:2px solid #4a5262}
@@ -61,7 +72,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 </style>
 </head>
 <body>
-<div class="bar">
+<header>
+<div class="bar files">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <button id="export" data-need="doc">Esporta</button>
   <span class="grow"></span>
@@ -86,6 +98,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="gain" data-need="doc" title="Volume" aria-label="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6a8 8 0 010 12"/></svg><span>Volume</span></button>
   <button class="tool" id="dcOffset" data-need="doc" title="Rimuovi DC offset" aria-label="Rimuovi DC offset"><svg viewBox="0 0 24 24"><path d="M3 17h18M3 9c2-5 4-5 6 0s4 5 6 0 4-5 6 0M12 14v7M9.500 18.500L12 21l2.500-2.500"/></svg><span>DC off.</span></button>
   <button class="tool" id="invert" data-need="doc" title="Inversione di fase" aria-label="Inversione di fase"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M5 21L19 3"/></svg><span>Fase</span></button>
+  <button class="tool" id="swap" data-need="stereo" title="Scambia sinistro e destro" aria-label="Scambia sinistro e destro"><svg viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg><span>L ⇄ R</span></button>
   <i></i>
   <button class="tool" id="hipass" data-need="doc" title="Filtro passa-alto" aria-label="Filtro passa-alto"><svg viewBox="0 0 24 24"><path d="M3 19c5 0 6-13 10-13h8"/></svg><span>P.alto</span></button>
   <button class="tool" id="lopass" data-need="doc" title="Filtro passa-basso" aria-label="Filtro passa-basso"><svg viewBox="0 0 24 24"><path d="M3 6h8c4 0 5 13 10 13"/></svg><span>P.basso</span></button>
@@ -94,15 +107,21 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="fadeOut" data-need="doc" title="Fade out" aria-label="Fade out"><svg viewBox="0 0 24 24"><path d="M3 4l18 16H3z"/></svg><span>Fade out</span></button>
   <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
   <button class="tool" id="reverse" data-need="sel" title="Riproduci al contrario" aria-label="Riproduci al contrario"><svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg><span>Rovescia</span></button>
+  <i></i>
+  <button class="tool" id="generate" title="Generatore" aria-label="Generatore di forme d'onda e rumori"><svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s4 8 6 0M18 6v12M21 9v6"/></svg><span>Genera</span></button>
+  <button class="tool" id="spectrum" title="Analizzatore di spettro" aria-label="Analizzatore di spettro"><svg viewBox="0 0 24 24"><path d="M4 20V10M8 20V5M12 20V9M16 20v-7M20 20v-4"/></svg><span>Spettro</span></button>
 </div>
-<div id="info">Nessun file aperto</div>
+<div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas><div id="info">Nessun file aperto</div></div>
+</header>
 <canvas id="over"></canvas>
+<canvas id="timebar" aria-hidden="true"></canvas>
 <div id="main">
   <canvas id="ruler" aria-hidden="true"></canvas>
   <canvas id="wave"></canvas>
   <canvas id="meter" aria-label="Indicatore di livello"></canvas>
   <div id="empty">Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div>
 </div>
+<canvas id="spec" hidden aria-label="Spettro"></canvas>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
 <div id="msg" role="status"></div>
 <div class="bar bottom">
@@ -131,11 +150,30 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
       <option value="exp">Esponenziale (sale tardi)</option>
       <option value="s">A S (morbida)</option>
       <option value="power">Potenza costante</option>
+      <option value="custom">Libera (a punti)</option>
     </select></label>
-    <canvas id="dGraph" width="320" height="160"></canvas>
+    <canvas id="dGraph" width="1120" height="520"></canvas>
+    <div id="dHint" style="display:flex;gap:10px;align-items:center;color:var(--dim);font-size:13px"><span class="grow">Tocca il grafico per aggiungere un punto e trascinalo con il dito o la Pencil.</span><button type="button" id="dRemove">Togli punto</button></div>
     <label id="dValueRow"><span id="dLabel"></span> <input id="dValue" type="number" step="0.1" inputmode="text"> <span id="dUnit">dB</span></label>
     <label id="dSlopeRow">Pendenza <select id="dSlope"><option value="12">12 dB per ottava</option><option value="24">24 dB per ottava</option></select></label>
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="gdlg">
+  <form method="dialog">
+    <h2>Generatore</h2>
+    <label>Forma <select id="gType">
+      <option value="sine">Sinusoide</option><option value="square">Quadra</option><option value="triangle">Triangolare</option><option value="saw">Dente di sega</option>
+      <option value="sweep">Sweep 20 Hz – 20 kHz</option><option value="white">Rumore bianco</option><option value="pink">Rumore rosa</option><option value="brown">Rumore marrone</option><option value="silence">Silenzio</option>
+    </select></label>
+    <label id="gFreqRow">Frequenza <input id="gFreq" type="number" step="any" inputmode="decimal" value="1000"> Hz</label>
+    <label id="gLevelRow">Livello di picco <input id="gLevel" type="number" step="0.1" inputmode="text" value="-12"> dB</label>
+    <label>Dove <select id="gDest"></select></label>
+    <label id="gSecsRow">Durata <input id="gSecs" type="number" step="any" min="0" inputmode="decimal" value="5"> secondi</label>
+    <div id="gNewRow" style="display:flex;gap:10px"><select id="gRate" aria-label="Frequenza di campionamento">
+      <option value="44100">44,1 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="96000">96 kHz</option><option value="176400">176,4 kHz</option><option value="192000">192 kHz</option>
+    </select><select id="gCh" aria-label="Canali"><option value="2">Stereo</option><option value="1">Mono</option></select></div>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></div>
   </form>
 </dialog>
 <dialog id="mdlg">
@@ -1077,7 +1115,30 @@ const CURVES = {
 };
 
 // Elaborazioni sul posto di una copia della selezione.
+// Curva morbida (cubica monotòna) che passa per i punti [x, y], senza superarli.
+function through(points) {
+  const n = points.length, slope = [], m = [];
+  for (let i = 0; i < n - 1; i++) slope.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]));
+  for (let i = 0; i < n; i++) {
+    const s0 = slope[i - 1] ?? slope[0], s1 = slope[i] ?? slope[n - 2];
+    m.push(s0 * s1 <= 0 ? 0 : (2 * s0 * s1) / (s0 + s1));
+  }
+  let i = 0;
+  return (x) => {
+    while (i < n - 2 && x > points[i + 1][0]) i++;
+    while (i > 0 && x < points[i][0]) i--;
+    const [x0, y0] = points[i], [x1, y1] = points[i + 1], w = x1 - x0, t = Math.max(0, Math.min(1, (x - x0) / w));
+    const y = y0 * (1 + 2 * t) * (1 - t) ** 2 + m[i] * w * t * (1 - t) ** 2 + y1 * t * t * (3 - 2 * t) - m[i + 1] * w * t * t * (1 - t);
+    return Math.max(0, Math.min(1, y));
+  };
+}
+
 const effects = {
+  swap(ch) { ch.reverse(); },
+  envelope(ch, points) {
+    const f = through(points);
+    for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= f(x.length > 1 ? i / (x.length - 1) : 0);
+  },
   gain(ch, db) { const g = 10 ** (db / 20); for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= g; },
   normalize(ch, db) {
     const m = peakOf(ch);
@@ -1160,7 +1221,7 @@ function rmsRange(segs, c, a, b) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, through, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }
 </script>
 <script>
@@ -1319,6 +1380,242 @@ function readWavMarks(u8) {
 }
 
 if (typeof module !== 'undefined') module.exports = { shiftMarks, wavWithMarks, readWavMarks };
+</script>
+<script>
+// Generatore di forme d'onda e rumori: un canale, valori fino a ±level.
+// Quadra e dente di sega hanno gli spigoli corretti (polyBLEP) contro l'aliasing.
+function generate(type, { rate, n, freq = 1000, level = 1, random = Math.random }) {
+  const x = new Float32Array(n), dt = freq / rate;
+  const blep = (p) => {
+    if (p < dt) { p /= dt; return p + p - p * p - 1; }
+    if (p > 1 - dt) { p = (p - 1) / dt; return p * p + p + p + 1; }
+    return 0;
+  };
+  const phase = (i) => (i * dt) % 1;
+  if (type === 'sine') for (let i = 0; i < n; i++) x[i] = Math.sin(2 * Math.PI * phase(i));
+  else if (type === 'square') for (let i = 0; i < n; i++) { const p = phase(i); x[i] = (p < 0.5 ? 1 : -1) + blep(p) - blep((p + 0.5) % 1); }
+  else if (type === 'saw') for (let i = 0; i < n; i++) { const p = phase((i + 0.5 / dt) % (1 / dt)); x[i] = 2 * p - 1 - blep(p); }
+  else if (type === 'triangle') for (let i = 0; i < n; i++) { const p = (phase(i) + 0.25) % 1; x[i] = 1 - 4 * Math.abs(p - 0.5); }
+  else if (type === 'sweep') { // da 20 Hz a 20 kHz, logaritmico
+    const k = Math.log(Math.min(20000, rate * 0.45) / 20), T = n / rate;
+    for (let i = 0; i < n; i++) x[i] = Math.sin(2 * Math.PI * ((20 * T / k * (Math.exp((i / n) * k) - 1)) % 1));
+  } else if (type === 'white') for (let i = 0; i < n; i++) x[i] = 2 * random() - 1;
+  else if (type === 'pink') { // −3 dB per ottava: filtri a un polo distribuiti per ottave
+    const poles = [];
+    for (let f = 2; f < rate / 4; f *= 4) poles.push({ a: Math.exp((-2 * Math.PI * f) / rate), g: Math.sqrt(f), y: 0 });
+    for (let i = 0; i < n; i++) {
+      const w = 2 * random() - 1;
+      let s = 0;
+      for (const p of poles) { p.y = p.a * p.y + (1 - p.a) * w; s += p.y / p.g; }
+      x[i] = s + (w * 0.5) / Math.sqrt(rate / 4);
+    }
+  } else if (type === 'brown') { // −6 dB per ottava sopra 20 Hz
+    const a = Math.exp((-2 * Math.PI * 20) / rate);
+    let y = 0;
+    for (let i = 0; i < n; i++) x[i] = y = a * y + 2 * random() - 1;
+  } else if (type !== 'silence') throw new Error('Forma sconosciuta');
+  let top = 1;
+  if (type === 'pink' || type === 'brown') { top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); }
+  if (top) for (let i = 0; i < n; i++) x[i] = Math.max(-1, Math.min(1, x[i] / top)) * level;
+  return x;
+}
+
+if (typeof module !== 'undefined') module.exports = { generate };
+</script>
+<script>
+// Analizzatore di spettro (FFT con finestra di Hann).
+const fftTables = new Map();
+
+function fft(re, im) {
+  const n = re.length;
+  let t = fftTables.get(n);
+  if (!t) {
+    t = { cos: new Float64Array(n / 2), sin: new Float64Array(n / 2), rev: new Uint32Array(n) };
+    for (let i = 0; i < n / 2; i++) { t.cos[i] = Math.cos((2 * Math.PI * i) / n); t.sin[i] = -Math.sin((2 * Math.PI * i) / n); }
+    for (let i = 1; i < n; i++) t.rev[i] = (t.rev[i >> 1] >> 1) | (i & 1 ? n >> 1 : 0);
+    fftTables.set(n, t);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = t.rev[i];
+    if (j > i) { let v = re[i]; re[i] = re[j]; re[j] = v; v = im[i]; im[i] = im[j]; im[j] = v; }
+  }
+  for (let half = 1; half < n; half *= 2) {
+    const step = n / (2 * half);
+    for (let i = 0; i < n; i += 2 * half) {
+      for (let k = 0; k < half; k++) {
+        const c = t.cos[k * step], s = t.sin[k * step], a = i + k, b = a + half;
+        const x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c;
+        re[b] = re[a] - x; im[b] = im[a] - y;
+        re[a] += x; im[a] += y;
+      }
+    }
+  }
+}
+
+const fftSize = (rate) => (rate > 100000 ? 32768 : rate > 50000 ? 16384 : 8192);
+
+// Potenza per riga, media dei canali (uno o due): una sinusoide a fondo scala dà 1 (0 dB).
+function powers(ch, size) {
+  const n = Math.min(size, ch[0].length), re = new Float64Array(size), im = new Float64Array(size);
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / n);
+    sum += w;
+    re[i] = ch[0][i] * w;
+    if (ch[1]) im[i] = ch[1][i] * w; // due canali reali in una sola trasformata
+  }
+  fft(re, im);
+  const out = new Float64Array(size / 2 + 1), scale = 4 / (sum * sum || 1) / (ch[1] ? 2 : 1);
+  for (let k = 0; k <= size / 2; k++) {
+    const j = (size - k) % size;
+    out[k] = ((re[k] ** 2 + im[k] ** 2 + re[j] ** 2 + im[j] ** 2) / 2) * scale;
+  }
+  return out;
+}
+
+const spectrum = {
+  low: 20, floor: -120, rate: 48000, size: 8192, now: null, hold: null, touch: null,
+
+  reset() { this.now = this.hold = null; },
+
+  // live: scende con dolcezza e tiene i massimi; altrimenti mostra la misura così com'è
+  set(power, rate, size, live) {
+    const db = Float32Array.from(power, (p) => 10 * Math.log10(p + 1e-15));
+    if (!live || !this.now || this.now.length !== db.length || this.rate !== rate) { this.now = db; this.hold = live ? db.slice() : null; }
+    else {
+      this.hold ??= db.slice();
+      for (let k = 0; k < db.length; k++) {
+        this.now[k] = Math.max(db[k], this.now[k] - 2);
+        this.hold[k] = Math.max(db[k], this.hold[k] - 0.15);
+      }
+    }
+    this.rate = rate; this.size = size;
+  },
+
+  at(list, f0, f1) { // massimo fra due frequenze, interpolando dove le righe sono rade
+    const k0 = Math.min(list.length - 1, (f0 * this.size) / this.rate), k1 = (f1 * this.size) / this.rate;
+    if (k1 - k0 < 1) {
+      const i = Math.min(list.length - 2, Math.floor(k0)), t = Math.min(1, k0 - i);
+      return list[i] * (1 - t) + list[i + 1] * t;
+    }
+    let m = -200;
+    for (let k = Math.ceil(k0); k <= Math.min(list.length - 1, k1); k++) m = Math.max(m, list[k]);
+    return m;
+  },
+
+  draw(g, w, h, d) {
+    const left = 46 * d, right = w - 10 * d, top = 24 * d, bottom = h - 20 * d, high = this.rate / 2;
+    const span = Math.log(high / this.low), freq = (x) => this.low * Math.exp(((x - left) / (right - left)) * span);
+    const px = (f) => left + (Math.log(f / this.low) / span) * (right - left), py = (v) => top + (Math.min(0, Math.max(this.floor, v)) / this.floor) * (bottom - top);
+    g.font = `${10 * d}px system-ui`;
+    g.textBaseline = 'middle';
+    g.textAlign = 'right';
+    for (let v = 0; v >= this.floor; v -= 20) {
+      g.fillStyle = '#262c37'; g.fillRect(left, py(v), right - left, d);
+      g.fillStyle = '#8d95a3'; g.fillText(String(v), left - 6 * d, py(v));
+    }
+    g.textAlign = 'center';
+    for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]) {
+      if (f > high) break;
+      g.fillStyle = '#262c37'; g.fillRect(px(f), top, d, bottom - top);
+      g.fillStyle = '#8d95a3'; g.fillText(f < 1000 ? String(f) : `${f / 1000}k`, px(f), h - 9 * d);
+    }
+    if (!this.now) return;
+    const line = (list) => {
+      g.beginPath();
+      for (let x = left; x <= right; x += d) g.lineTo(x, py(this.at(list, freq(x), freq(x + d))));
+    };
+    const fill = g.createLinearGradient(0, top, 0, bottom);
+    for (const [p, c] of [[0, '#cf6f7e'], [0.2, '#dea36f'], [0.4, '#cfd27c'], [0.6, '#5ccf9a'], [1, '#2a7fa6']]) fill.addColorStop(p, c);
+    line(this.now);
+    g.lineTo(right, bottom); g.lineTo(left, bottom); g.closePath();
+    g.globalAlpha = 0.75; g.fillStyle = fill; g.fill(); g.globalAlpha = 1;
+    if (this.hold) { line(this.hold); g.strokeStyle = '#eef0f4'; g.lineWidth = d; g.stroke(); }
+    // lettura: il punto toccato, altrimenti la frequenza più forte
+    let text = '';
+    if (this.touch !== null) {
+      const x = Math.max(left, Math.min(right, this.touch * w)), v = this.at(this.now, freq(x), freq(x + d));
+      g.fillStyle = '#ffcc4d'; g.fillRect(x, top, d, bottom - top);
+      text = `${Math.round(freq(x))} Hz   ${v.toFixed(1)} dB`;
+    } else {
+      let best = Math.ceil((this.low * this.size) / this.rate);
+      for (let k = best; k < this.now.length; k++) if (this.now[k] > this.now[best]) best = k;
+      if (this.now[best] > this.floor) text = `Più forte: ${((best * this.rate) / this.size).toFixed(best * this.rate / this.size < 1000 ? 1 : 0)} Hz   ${this.now[best].toFixed(1)} dB`;
+    }
+    g.fillStyle = '#ffcc4d'; g.textAlign = 'right'; g.font = `bold ${13 * d}px system-ui`;
+    g.fillText(text, right, 12 * d);
+  },
+};
+
+if (typeof module !== 'undefined') module.exports = { fft, powers, fftSize, spectrum };
+</script>
+<script>
+// Display da contatore digitale: cifre a sette segmenti, con i segmenti spenti appena visibili.
+const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
+
+// Scrive il testo e restituisce la x finale. h = altezza della cifra; misura soltanto se color è nullo.
+function segments(g, text, x, y, h, color) {
+  const w = h * 0.52, t = h * 0.115, k = t * 0.18, m = h / 2;
+  const bar = (x1, y1, x2, y2) => { // segmento con le punte
+    const horizontal = y1 === y2, s = t / 2;
+    g.beginPath();
+    if (horizontal) { g.moveTo(x1 + k, y1); g.lineTo(x1 + k + s, y1 - s); g.lineTo(x2 - k - s, y1 - s); g.lineTo(x2 - k, y1); g.lineTo(x2 - k - s, y1 + s); g.lineTo(x1 + k + s, y1 + s); }
+    else { g.moveTo(x1, y1 + k); g.lineTo(x1 + s, y1 + k + s); g.lineTo(x1 + s, y2 - k - s); g.lineTo(x1, y2 - k); g.lineTo(x1 - s, y2 - k - s); g.lineTo(x1 - s, y1 + k + s); }
+    g.fill();
+  };
+  const lines = { a: [0, 0, w, 0], b: [w, 0, w, m], c: [w, m, w, h], d: [0, h, w, h], e: [0, m, 0, h], f: [0, 0, 0, m], g: [0, m, w, m] };
+  if (color) {
+    g.save();
+    g.transform(1, 0, -0.08, 1, x + h * 0.08, y); // leggera inclinazione
+    g.fillStyle = color;
+  }
+  let at = t / 2;
+  for (const c of text) {
+    const dots = c === ':' ? [h * 0.3, h * 0.7] : c === '.' ? [h] : null;
+    if (dots) {
+      if (color) for (const v of dots) g.fillRect(at - t * 0.1, v - t / 2, t, t);
+      at += t * 2.1;
+      continue;
+    }
+    if (color) {
+      g.save();
+      g.translate(at, 0);
+      for (const s in lines) {
+        const on = SEGMENTS[c].includes(s);
+        g.globalAlpha = on ? 1 : 0.07;
+        g.shadowColor = color;
+        g.shadowBlur = on ? h * 0.18 : 0;
+        bar(...lines[s]);
+      }
+      g.restore();
+    }
+    at += w + t * 1.9;
+  }
+  if (color) g.restore();
+  return x + at;
+}
+
+// info: { time, rate, bits, float, nch, length, selection }; time, length e selection sono testi
+function drawDisplay(g, w, h, d, info) {
+  const main = '#5df5df', soft = '#ffc45a', pad = 14 * d;
+  const label = (text, x, y, on = true) => {
+    g.font = `600 ${10 * d}px system-ui`;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = on ? '#7fb8b2' : '#2a3a3c';
+    g.fillText(text, x, y);
+    return x + g.measureText(text).width;
+  };
+  const big = Math.min(h * 0.36, (w - 2 * pad) / (segments(g, info.time, 0, 0, 100, null) / 100 + 0.08));
+  segments(g, info.time, pad, 10 * d, big, main);
+  const small = 15 * d, y2 = 10 * d + big + (h - big - 10 * d) * 0.24, y3 = 10 * d + big + (h - big - 10 * d) * 0.66;
+  let x = label('HZ', segments(g, info.rate, pad, y2, small, soft) + 2 * d, y2 + small);
+  x = label('BIT', segments(g, info.bits, x + 12 * d, y2, small, soft) + 2 * d, y2 + small);
+  label('FLOAT', x + 5 * d, y2 + small, info.float);
+  label('STEREO', w - pad - 40 * d, y2 + 5 * d, info.nch === 2);
+  label('MONO', w - pad - 40 * d, y2 + small + 2 * d, info.nch === 1);
+  segments(g, info.selection, label('SEL', pad, y3 + small) + 6 * d, y3, small, main);
+  segments(g, info.length, label('DURATA', w / 2, y3 + small) + 6 * d, y3, small, main);
+}
 </script>
 <script>
 // Registrazione dal microfono o dalla scheda audio, in campioni a 32 bit float.
@@ -1604,14 +1901,145 @@ function drawRuler() {
   }
 }
 
+// Righello del tempo sopra la forma d'onda: le divisioni seguono lo zoom.
+function drawTimebar() {
+  const [g, w, h, d] = fit($('timebar'));
+  let rate, from, to;
+  if (live) {
+    rate = live.rate;
+    from = Math.max(0, live.frames - 10 * rate); to = from + 10 * rate;
+  } else if (total()) ({ rate } = doc, [from, to] = view);
+  else return;
+  const t0 = from / rate, span = (to - from) / rate, least = (span * 95 * d) / w;
+  let step = [15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find((s) => s >= least) ?? 14400, parts = step === 15 ? 3 : 6;
+  if (least <= 10) {
+    const ten = 10 ** Math.floor(Math.log10(least));
+    const k = [1, 2, 5, 10].find((v) => v * ten >= least * 0.9999);
+    step = k * ten; parts = k === 2 ? 4 : k === 5 ? 5 : 10;
+  }
+  const digits = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)), tick = step / parts;
+  g.font = `${11 * d}px system-ui`;
+  g.textBaseline = 'middle';
+  for (let i = Math.ceil(t0 / tick - 1e-6); i * tick <= t0 + span; i++) {
+    const x = ((i * tick - t0) / span) * w, major = i % parts === 0;
+    g.fillStyle = major ? '#8d95a3' : '#4a5262';
+    g.fillRect(x, major ? h * 0.35 : h * 0.72, d, h);
+    if (!major) continue;
+    const s = Number((i * tick).toFixed(digits)), m = Math.floor(s / 60);
+    g.fillStyle = '#c3cad6';
+    g.fillText(`${m}:${(s - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`, x + 5 * d, h * 0.42);
+  }
+}
+
+function clock(seconds) {
+  const ms = Math.floor(seconds * 1000 + 1e-6), two = (v) => String(v).padStart(2, '0');
+  return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+function drawClock() {
+  const [g, w, h, d] = fit($('clock'));
+  const short = (n) => (doc && !input ? clock(n / doc.rate).slice(3) : '--:--.---');
+  const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
+  drawDisplay(g, w, h, d, {
+    time: clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
+    rate: source ? String(source.rate).padStart(6, ' ') : '------',
+    bits: source?.info.match(/^\d+/)?.[0] ?? '--',
+    float: !!source?.info.includes('float'),
+    nch: source?.nch,
+    length: live ? clock(live.frames / live.rate).slice(3) : short(total()),
+    selection: short(sel[1] - sel[0]),
+  });
+}
+
+// ---------- spettro ----------
+
+let measured = null, measuring = 0, tail = null; // misura da fermi; ultimi campioni dell'ingresso
+
+function drawSpectrum() {
+  if ($('spec').hidden) return;
+  const pick = (ch) => (chan >= 0 && !input ? [ch[chan]] : ch.slice(0, 2));
+  if (playing && loaded) {
+    const size = fftSize(doc.rate), end = Math.floor(position()) - playing.a, from = Math.max(0, end - size);
+    if (end - from > 256) spectrum.set(powers(pick(loaded.data).map((x) => x.subarray(from, end)), size), doc.rate, size, true);
+    measured = null;
+  } else if (!input) {
+    const same = measured && doc && measured.segs === doc.segs && measured.a === sel[0] && measured.b === sel[1] && measured.chan === chan;
+    if (!same) { clearTimeout(measuring); measuring = setTimeout(measure, 120); } // si aspetta che il dito si fermi
+  }
+  const [g, w, h, d] = fit($('spec'));
+  spectrum.draw(g, w, h, d);
+}
+
+// Da fermi: media sulla selezione, oppure il punto attorno al cursore.
+function measure() {
+  if (playing || input || $('spec').hidden) return;
+  if (!total()) { spectrum.reset(); return; }
+  const size = fftSize(doc.rate), pick = (ch) => (chan >= 0 ? [ch[chan]] : ch.slice(0, 2));
+  let [a, b] = sel;
+  if (!hasSel()) { a = Math.max(0, Math.min(total() - size, a - size / 2)); b = Math.min(total(), a + size); }
+  const count = Math.max(1, Math.min(40, Math.ceil((b - a) / (size / 2)))), last = Math.max(a, b - size);
+  let sum = null;
+  for (let i = 0; i < count; i++) {
+    const from = Math.round(count > 1 ? a + ((last - a) * i) / (count - 1) : a);
+    const p = powers(pick(render(doc.segs, doc.nch, from, Math.min(b, from + size))), size);
+    if (sum) for (let k = 0; k < p.length; k++) sum[k] += p[k];
+    else sum = p;
+  }
+  spectrum.set(sum.map((v) => v / count), doc.rate, size, false);
+  measured = { segs: doc.segs, a: sel[0], b: sel[1], chan };
+  drawSpectrum();
+}
+
+function listen(data, rate) { // spettro dell'ingresso
+  if ($('spec').hidden) return;
+  const size = fftSize(rate);
+  if (!tail || tail.rate !== rate || tail.ch.length !== data.length) tail = { rate, at: 0, ch: data.map(() => new Float32Array(size)) };
+  data.forEach((x, c) => {
+    const n = Math.min(size, x.length);
+    tail.ch[c].copyWithin(0, n);
+    tail.ch[c].set(x.subarray(x.length - n), size - n);
+  });
+  if (performance.now() - tail.at < 40) return;
+  tail.at = performance.now();
+  measured = null;
+  spectrum.set(powers(tail.ch.slice(0, 2), size), rate, size, true);
+  drawSpectrum();
+}
+
+for (const type of ['pointerdown', 'pointermove']) $('spec').addEventListener(type, (e) => {
+  if (type === 'pointermove' && !e.buttons) return;
+  const r = $('spec').getBoundingClientRect();
+  spectrum.touch = (e.clientX - r.left) / r.width;
+  drawSpectrum();
+});
+for (const type of ['pointerup', 'pointercancel']) $('spec').addEventListener(type, () => { spectrum.touch = null; drawSpectrum(); });
+
+// La forma d'onda si ridisegna solo quando cambia; altrimenti si copia l'immagine pronta.
+const pictures = {};
+function cached(name, g, w, h, a, b, paint) {
+  let p = pictures[name];
+  if (!p) p = pictures[name] = { cv: document.createElement('canvas') };
+  if (p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
+    p.cv.width = w; p.cv.height = h; // cambiando misura si cancella anche
+    paint(p.cv.getContext('2d'));
+    Object.assign(p, { segs: doc.segs, a, b });
+  }
+  if (w && h) g.drawImage(p.cv, 0, 0);
+}
+
 function draw() {
   drawRuler();
   drawMeter();
+  drawTimebar();
+  drawClock();
+  if (!live) drawSpectrum();
   const [g, w, h, d] = fit(wave);
   const [og, ow, oh] = fit(over);
   if (live) return drawLive(g, w, h, d, og, ow, oh);
   if (!doc) return;
-  for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  cached('wave', g, w, h, view[0], view[1], (pg) => {
+    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  });
   if (hasSel()) {
     g.fillStyle = 'rgba(90,150,255,.28)';
     g.fillRect(xOf(sel[0], w), chan === 1 ? h / 2 : 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), chan < 0 ? h : h / 2);
@@ -1628,7 +2056,7 @@ function draw() {
   for (const m of doc.marks) flag(g, xOf(m.at, w), h, d, m.name);
 
   const n = Math.max(1, total());
-  drawWave(og, ow, 0, oh, 0, 0, n);
+  cached('over', og, ow, oh, 0, n, (pg) => drawWave(pg, ow, 0, oh, 0, 0, n));
   og.fillStyle = '#ff9f1a';
   for (const m of doc.marks) og.fillRect((m.at / n) * ow, 0, 2 * d, oh);
   og.fillStyle = 'rgba(90,150,255,.35)';
@@ -1639,12 +2067,13 @@ function draw() {
 }
 
 function refresh() {
-  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
+  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, stereo: total() > 0 && doc.nch === 2, undo: !!undo.length, redo: !!redo.length };
   if (recording) for (const k in need) need[k] = false;
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
   $('file').disabled = !!recording;
   $('open').classList.toggle('off', !!recording);
   $('play').disabled = !need.doc || !!playing || !!input;
+  $('generate').disabled = !!input || opening;
   $('mon').classList.toggle('on', !!input);
   $('mon').disabled = !!recording || opening;
   $('pause').disabled = !playing;
@@ -1658,7 +2087,7 @@ function refresh() {
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
   if (chan >= 0) $('trim').disabled = true; // accorcerebbe anche l'altro canale
   if (doc) {
-    $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
+    $('info').textContent = doc.name;
     for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
     if (!playing) $('tPos').textContent = time(position());
   }
@@ -1792,6 +2221,8 @@ function stop() {
   halt();
   paused = null;
   loaded = null;
+  spectrum.reset();
+  measured = null;
   meter.rest();
   refresh();
 }
@@ -1900,6 +2331,7 @@ async function openInput() {
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
       drawMeter();
+      listen(data, rate);
     }, Number($('recRate').value) || undefined);
   } catch (e) {
     console.error(e);
@@ -2127,7 +2559,7 @@ function apply(name, arg) {
   const [a, b] = hasSel() ? sel : [0, total()];
   try {
     const data = render(doc.segs, doc.nch, a, b);
-    effects[name](chan < 0 ? data : [data[chan]], arg);
+    effects[name](chan < 0 || name === 'swap' ? data : [data[chan]], arg);
     commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
   } catch (e) {
     console.error(e);
@@ -2269,6 +2701,15 @@ const actions = {
   silence: () => apply('silence'),
   reverse: () => apply('reverse'),
   invert: () => apply('invert'),
+  swap: () => apply('swap'),
+  generate: askGenerate,
+  spectrum: () => {
+    $('spec').hidden = !$('spec').hidden;
+    $('spectrum').classList.toggle('on', !$('spec').hidden);
+    spectrum.reset();
+    measured = null;
+    draw();
+  },
   dcOffset: () => apply('dcOffset'),
   fadeIn: () => ask('fadeIn', 'Fade in'),
   fadeOut: () => ask('fadeOut', 'Fade out'),
@@ -2288,18 +2729,130 @@ for (const b of $('chans').children) b.addEventListener('click', () => {
 
 let pending = null;
 
-function drawCurve() {
-  const g = $('dGraph').getContext('2d'), w = 320, h = 160, f = CURVES[$('dCurve').value];
-  g.clearRect(0, 0, w, h);
-  g.strokeStyle = '#4fd1a5';
-  g.lineWidth = 3;
-  g.beginPath();
-  for (let x = 0; x <= w; x++) {
-    const t = pending === 'fadeOut' ? 1 - x / w : x / w;
-    g.lineTo(x, h - 4 - f(t) * (h - 8));
-  }
-  g.stroke();
+// Curva a punti per i fade: x = tempo, y = volume, tutti fra 0 e 1.
+const custom = { fadeIn: null, fadeOut: null };
+let grabbed = -1, behind = null, lastCurve = 'linear';
+
+const presetAt = (curve) => (x) => CURVES[curve](pending === 'fadeOut' ? 1 - x : x);
+const graphX = (x) => 24 + x * (1120 - 48), graphY = (y) => 520 - 24 - y * (520 - 48);
+
+function freeCurve() { // parte dalla curva scelta prima e la rende modificabile
+  custom[pending] = [0, 0.25, 0.5, 0.75, 1].map((x) => [x, presetAt(lastCurve)(x)]);
+  grabbed = -1;
 }
+
+function drawCurve() {
+  const g = $('dGraph').getContext('2d'), w = 1120, h = 520, free = $('dCurve').value === 'custom';
+  if (free && !custom[pending]) freeCurve();
+  if (!free) lastCurve = $('dCurve').value;
+  const f = free ? through(custom[pending]) : presetAt($('dCurve').value);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#2f6f8c'; // la forma d'onda come verrà
+  behind.forEach(([lo, hi], i) => {
+    const x = i / behind.length, v = f(x) * (h / 2 - 24);
+    g.fillRect(graphX(x), h / 2 - hi * v, 4, Math.max(2, (hi - lo) * v));
+  });
+  g.strokeStyle = '#4fd1a5';
+  g.lineWidth = 5;
+  g.beginPath();
+  for (let x = 0; x <= 1.0001; x += 0.005) g.lineTo(graphX(x), graphY(f(Math.min(1, x))));
+  g.stroke();
+  if (free) custom[pending].forEach(([x, y], i) => {
+    g.beginPath(); g.arc(graphX(x), graphY(y), i === grabbed ? 18 : 13, 0, 7);
+    g.fillStyle = i === grabbed ? '#ffcc4d' : '#eef0f4'; g.fill();
+  });
+  $('dRemove').disabled = !free || grabbed < 1 || grabbed >= custom[pending].length - 1;
+}
+
+function graphPoint(e) {
+  const r = $('dGraph').getBoundingClientRect(), clamp = (v) => Math.max(0, Math.min(1, v));
+  const px = ((e.clientX - r.left) / r.width) * 1120, py = ((e.clientY - r.top) / r.height) * 520;
+  return { px, py, x: clamp((px - 24) / (1120 - 48)), y: clamp((520 - 24 - py) / (520 - 48)) };
+}
+$('dGraph').addEventListener('pointerdown', (e) => {
+  $('dGraph').setPointerCapture(e.pointerId);
+  if ($('dCurve').value !== 'custom') { freeCurve(); $('dCurve').value = 'custom'; }
+  const list = custom[pending], p = graphPoint(e);
+  let best = 55; // distanza massima per afferrare un punto
+  grabbed = -1;
+  list.forEach(([x, y], i) => { const far = Math.hypot(graphX(x) - p.px, graphY(y) - p.py); if (far < best) { best = far; grabbed = i; } });
+  if (grabbed < 0 && list.length < 16 && p.x > 0.01 && p.x < 0.99) {
+    grabbed = list.findIndex(([x]) => x > p.x);
+    list.splice(grabbed, 0, [p.x, p.y]);
+  }
+  movePoint(e);
+});
+function movePoint(e) {
+  const list = custom[pending];
+  if (grabbed >= 0) {
+    const p = graphPoint(e), end = grabbed === 0 || grabbed === list.length - 1;
+    // gli estremi si muovono solo in altezza; gli altri non si scavalcano
+    list[grabbed] = [end ? list[grabbed][0] : Math.max(list[grabbed - 1][0] + 0.005, Math.min(list[grabbed + 1][0] - 0.005, p.x)), p.y];
+  }
+  drawCurve();
+}
+$('dGraph').addEventListener('pointermove', (e) => { if (e.buttons && $('dCurve').value === 'custom') movePoint(e); });
+$('dRemove').addEventListener('click', () => { custom[pending].splice(grabbed, 1); grabbed = -1; drawCurve(); });
+
+// ---------- generatore ----------
+
+let made = 0;
+
+function askGenerate() {
+  const places = doc ? [['insert', 'Inserisci al cursore'], ...(hasSel() ? [['fill', 'Riempi la selezione']] : []), ['append', 'Aggiungi in fondo al file'], ['new', 'File nuovo']] : [['new', 'File nuovo']];
+  $('gDest').replaceChildren(...places.map(([v, label]) => new Option(label, v)));
+  if (hasSel()) $('gDest').value = 'fill';
+  if (doc) { $('gRate').value = String(doc.rate); if (!$('gRate').value) $('gRate').value = '48000'; }
+  else if (!made) $('gRate').value = '48000';
+  fillGenerate();
+  $('gdlg').returnValue = '';
+  $('gdlg').showModal();
+}
+function fillGenerate() {
+  const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  show('gFreqRow', ['sine', 'square', 'triangle', 'saw'].includes($('gType').value));
+  show('gLevelRow', $('gType').value !== 'silence');
+  show('gSecsRow', $('gDest').value !== 'fill');
+  $('gNewRow').style.display = $('gDest').value === 'new' ? 'flex' : 'none';
+}
+$('gType').addEventListener('change', fillGenerate);
+$('gDest').addEventListener('change', fillGenerate);
+$('gdlg').addEventListener('close', () => {
+  if ($('gdlg').returnValue !== 'ok') return;
+  const num = (id) => parseFloat($(id).value.replace(',', '.'));
+  const type = $('gType').value, dest = $('gDest').value, fresh = dest === 'new';
+  const rate = fresh ? Number($('gRate').value) : doc.rate, nch = fresh ? Number($('gCh').value) : doc.nch;
+  const freq = num('gFreq'), db = type === 'silence' ? 0 : num('gLevel');
+  const n = dest === 'fill' ? sel[1] - sel[0] : Math.round(num('gSecs') * rate);
+  if ($('gFreqRow').style.display !== 'none' && !(freq > 0 && freq < rate / 2)) return say(`Scrivi una frequenza sotto ${rate / 2} Hz.`);
+  if (!(db <= 0 && db >= -120)) return say('Scrivi un livello in dB tra −120 e 0.');
+  if (!(n >= 1)) return say('Scrivi una durata maggiore di zero.');
+  if (n * nch > 120e6) return say(`Troppo lungo: con queste impostazioni si arriva a ${Math.floor(120e6 / nch / rate)} secondi.`);
+  if (fresh && dirty && !confirm('Si apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+  stop();
+  try {
+    const one = () => generate(type, { rate, n, freq, level: 10 ** (db / 20) });
+    const first = one(), noise = ['white', 'pink', 'brown'].includes(type);
+    // rumore: indipendente su ogni canale; forme d'onda: uguali
+    const ch = Array.from({ length: nch }, (_, c) => (c && noise ? one() : c ? first.slice() : first));
+    if (fresh) {
+      load({ rate, ch }, `generato-${++made}.wav`, '32 bit float');
+      preferred = ['wav', '32f'];
+      dirty = true;
+      say();
+      return refresh();
+    }
+    const at = dest === 'append' ? total() : sel[0], end = dest === 'fill' ? sel[1] : at;
+    if (chan >= 0) { // un canale solo: l'altro resta com'è, o in silenzio se l'audio è aggiunto
+      if (dest === 'fill') ch[1 - chan] = render(doc.segs, doc.nch, at, end)[1 - chan];
+      else ch[1 - chan].fill(0);
+    }
+    commit(splice(doc.segs, at, end, [{ buf: makeBuf(ch), start: 0, len: n }]), [at, at + n], shiftMarks(doc.marks, at, end, n));
+  } catch (e) {
+    console.error(e);
+    say('Memoria insufficiente: prova con una durata più corta.');
+  }
+});
 
 let filterType = 'high';
 function askFilter(type) {
@@ -2314,8 +2867,18 @@ function ask(name, title, label, value) {
   $('dUnit').textContent = filter ? 'Hz' : 'dB';
   $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
   $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
+  $('dHint').style.display = fade ? 'flex' : 'none';
+  $('dlg').classList.toggle('wide', fade);
   $('dValueRow').style.display = fade ? 'none' : '';
-  if (fade) drawCurve();
+  if (fade) {
+    const [a, b] = hasSel() ? sel : [0, total()], c = Math.max(0, chan), columns = Math.min(260, b - a);
+    behind = Array.from({ length: columns }, (_, i) => {
+      const from = Math.floor(a + ((b - a) * i) / columns);
+      return range(doc.segs, c, from, Math.max(from + 1, Math.floor(a + ((b - a) * (i + 1)) / columns)));
+    });
+    grabbed = -1;
+    drawCurve();
+  }
   else { $('dLabel').textContent = label; $('dValue').value = value; }
   $('dlg').returnValue = '';
   $('dlg').showModal();
@@ -2323,7 +2886,7 @@ function ask(name, title, label, value) {
 $('dCurve').addEventListener('change', drawCurve);
 $('dlg').addEventListener('close', () => {
   if ($('dlg').returnValue !== 'ok') return;
-  if (pending.startsWith('fade')) return apply(pending, $('dCurve').value);
+  if (pending.startsWith('fade')) return $('dCurve').value === 'custom' ? apply('envelope', custom[pending]) : apply(pending, $('dCurve').value);
   const db = parseFloat($('dValue').value.replace(',', '.'));
   if (pending === 'filter') {
     if (!(db >= 5 && db < doc.rate / 2)) return say(`Scrivi una frequenza tra 5 e ${Math.floor(doc.rate / 2) - 1} Hz.`);
@@ -2338,7 +2901,7 @@ $('file').addEventListener('change', (e) => {
   e.target.value = '';
 });
 addEventListener('keydown', (e) => {
-  if ($('dlg').open || $('xdlg').open || $('mdlg').open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) return addMark();
   if (!doc || recording) return;
   if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }

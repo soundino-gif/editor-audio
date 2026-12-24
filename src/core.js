@@ -611,7 +611,30 @@ const CURVES = {
 };
 
 // Elaborazioni sul posto di una copia della selezione.
+// Curva morbida (cubica monotòna) che passa per i punti [x, y], senza superarli.
+function through(points) {
+  const n = points.length, slope = [], m = [];
+  for (let i = 0; i < n - 1; i++) slope.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]));
+  for (let i = 0; i < n; i++) {
+    const s0 = slope[i - 1] ?? slope[0], s1 = slope[i] ?? slope[n - 2];
+    m.push(s0 * s1 <= 0 ? 0 : (2 * s0 * s1) / (s0 + s1));
+  }
+  let i = 0;
+  return (x) => {
+    while (i < n - 2 && x > points[i + 1][0]) i++;
+    while (i > 0 && x < points[i][0]) i--;
+    const [x0, y0] = points[i], [x1, y1] = points[i + 1], w = x1 - x0, t = Math.max(0, Math.min(1, (x - x0) / w));
+    const y = y0 * (1 + 2 * t) * (1 - t) ** 2 + m[i] * w * t * (1 - t) ** 2 + y1 * t * t * (3 - 2 * t) - m[i + 1] * w * t * t * (1 - t);
+    return Math.max(0, Math.min(1, y));
+  };
+}
+
 const effects = {
+  swap(ch) { ch.reverse(); },
+  envelope(ch, points) {
+    const f = through(points);
+    for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= f(x.length > 1 ? i / (x.length - 1) : 0);
+  },
   gain(ch, db) { const g = 10 ** (db / 20); for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= g; },
   normalize(ch, db) {
     const m = peakOf(ch);
@@ -694,5 +717,5 @@ function rmsRange(segs, c, a, b) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
+  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, through, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }

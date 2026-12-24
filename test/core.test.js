@@ -164,3 +164,55 @@ test('marker: spostamento e salvataggio nel WAV', () => {
     assert.strictEqual(reference(out).length, 1000);
   }
 });
+
+const { generate } = require('../src/generate.js');
+const { powers, fftSize } = require('../src/spectrum.js');
+const dB = (p) => 10 * Math.log10(p);
+
+test('spettro: frequenza e livello di una sinusoide', () => {
+  for (const rate of [48000, 192000]) {
+    const size = fftSize(rate), bin = Math.round((1000 * size) / rate), freq = (bin * rate) / size;
+    const x = generate('sine', { rate, n: size, freq, level: 0.5 });
+    for (const ch of [[x], [x, x]]) {
+      const p = powers(ch, size);
+      assert.strictEqual(p.indexOf(Math.max(...p)), bin);
+      assert.ok(Math.abs(dB(p[bin]) + 6.02) < 0.05, String(dB(p[bin])));
+      assert.ok(dB(p[bin * 3]) < -100);
+    }
+  }
+});
+
+test('generatore: livelli, periodo e pendenza dei rumori', () => {
+  const rate = 48000, n = 480000;
+  for (const type of ['sine', 'square', 'triangle', 'saw', 'sweep', 'white', 'pink', 'brown']) {
+    const x = generate(type, { rate, n, freq: 440, level: 0.5 });
+    let top = 0, sum = 0;
+    for (const v of x) { top = Math.max(top, Math.abs(v)); sum += v; }
+    assert.ok(top <= 0.5 && top > 0.49, `${type} ${top}`);
+    if (type !== 'brown') assert.ok(Math.abs(sum / n) < 0.01, `${type} media ${sum / n}`);
+  }
+  // potenza per Hz: bianco piatto, rosa −3 dB/ottava, marrone −6 dB/ottava
+  for (const [type, slope] of [['white', 0], ['pink', -3], ['brown', -6]]) {
+    const x = generate(type, { rate, n }), total = new Float64Array(4097);
+    for (let i = 0; i + 8192 <= n; i += 8192) powers([x.subarray(i, i + 8192)], 8192).forEach((v, k) => { total[k] += v; });
+    const band = (f) => { let s = 0, c = 0; for (let k = Math.round(f / 1.2 / 5.859); k < (f * 1.2) / 5.859; k++) { s += total[k]; c++; } return dB(s / c); };
+    const octaves = Math.log2(8000 / 125), got = (band(8000) - band(125)) / octaves;
+    assert.ok(Math.abs(got - slope) < 0.5, `${type} ${got}`);
+    if (type === 'pink') for (const f of [250, 500, 1000, 2000, 4000]) assert.ok(Math.abs(band(f) - band(125) + 3 * Math.log2(f / 125)) < 1.5, `rosa ${f}`);
+  }
+  // quadra: niente aliasing vistoso
+  const p = powers([generate('square', { rate, n: 8192, freq: 5000, level: 1 })], 8192);
+  assert.ok(dB(p[Math.round((3000 * 8192) / rate)]) < -30);
+});
+
+test('scambio canali e curva a punti', () => {
+  const ch = [new Float32Array([1, 2]), new Float32Array([3, 4])];
+  core.effects.swap(ch);
+  assert.deepStrictEqual(ch.map((x) => [...x]), [[3, 4], [1, 2]]);
+  const points = [[0, 0], [0.2, 0.7], [0.6, 0.7], [1, 1]], f = core.through(points);
+  for (const [x, y] of points) assert.ok(Math.abs(f(x) - y) < 1e-9);
+  for (let x = 0, last = 0; x <= 1; x += 0.01) { assert.ok(f(x) >= last - 1e-9); last = f(x); }
+  const x = [new Float32Array(1001).fill(1)];
+  core.effects.envelope(x, points);
+  assert.ok(x[0][0] === 0 && Math.abs(x[0][200] - 0.7) < 1e-6 && x[0][1000] === 1);
+});

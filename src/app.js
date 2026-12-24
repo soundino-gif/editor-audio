@@ -196,14 +196,145 @@ function drawRuler() {
   }
 }
 
+// Righello del tempo sopra la forma d'onda: le divisioni seguono lo zoom.
+function drawTimebar() {
+  const [g, w, h, d] = fit($('timebar'));
+  let rate, from, to;
+  if (live) {
+    rate = live.rate;
+    from = Math.max(0, live.frames - 10 * rate); to = from + 10 * rate;
+  } else if (total()) ({ rate } = doc, [from, to] = view);
+  else return;
+  const t0 = from / rate, span = (to - from) / rate, least = (span * 95 * d) / w;
+  let step = [15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find((s) => s >= least) ?? 14400, parts = step === 15 ? 3 : 6;
+  if (least <= 10) {
+    const ten = 10 ** Math.floor(Math.log10(least));
+    const k = [1, 2, 5, 10].find((v) => v * ten >= least * 0.9999);
+    step = k * ten; parts = k === 2 ? 4 : k === 5 ? 5 : 10;
+  }
+  const digits = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)), tick = step / parts;
+  g.font = `${11 * d}px system-ui`;
+  g.textBaseline = 'middle';
+  for (let i = Math.ceil(t0 / tick - 1e-6); i * tick <= t0 + span; i++) {
+    const x = ((i * tick - t0) / span) * w, major = i % parts === 0;
+    g.fillStyle = major ? '#8d95a3' : '#4a5262';
+    g.fillRect(x, major ? h * 0.35 : h * 0.72, d, h);
+    if (!major) continue;
+    const s = Number((i * tick).toFixed(digits)), m = Math.floor(s / 60);
+    g.fillStyle = '#c3cad6';
+    g.fillText(`${m}:${(s - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`, x + 5 * d, h * 0.42);
+  }
+}
+
+function clock(seconds) {
+  const ms = Math.floor(seconds * 1000 + 1e-6), two = (v) => String(v).padStart(2, '0');
+  return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+function drawClock() {
+  const [g, w, h, d] = fit($('clock'));
+  const short = (n) => (doc && !input ? clock(n / doc.rate).slice(3) : '--:--.---');
+  const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
+  drawDisplay(g, w, h, d, {
+    time: clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
+    rate: source ? String(source.rate).padStart(6, ' ') : '------',
+    bits: source?.info.match(/^\d+/)?.[0] ?? '--',
+    float: !!source?.info.includes('float'),
+    nch: source?.nch,
+    length: live ? clock(live.frames / live.rate).slice(3) : short(total()),
+    selection: short(sel[1] - sel[0]),
+  });
+}
+
+// ---------- spettro ----------
+
+let measured = null, measuring = 0, tail = null; // misura da fermi; ultimi campioni dell'ingresso
+
+function drawSpectrum() {
+  if ($('spec').hidden) return;
+  const pick = (ch) => (chan >= 0 && !input ? [ch[chan]] : ch.slice(0, 2));
+  if (playing && loaded) {
+    const size = fftSize(doc.rate), end = Math.floor(position()) - playing.a, from = Math.max(0, end - size);
+    if (end - from > 256) spectrum.set(powers(pick(loaded.data).map((x) => x.subarray(from, end)), size), doc.rate, size, true);
+    measured = null;
+  } else if (!input) {
+    const same = measured && doc && measured.segs === doc.segs && measured.a === sel[0] && measured.b === sel[1] && measured.chan === chan;
+    if (!same) { clearTimeout(measuring); measuring = setTimeout(measure, 120); } // si aspetta che il dito si fermi
+  }
+  const [g, w, h, d] = fit($('spec'));
+  spectrum.draw(g, w, h, d);
+}
+
+// Da fermi: media sulla selezione, oppure il punto attorno al cursore.
+function measure() {
+  if (playing || input || $('spec').hidden) return;
+  if (!total()) { spectrum.reset(); return; }
+  const size = fftSize(doc.rate), pick = (ch) => (chan >= 0 ? [ch[chan]] : ch.slice(0, 2));
+  let [a, b] = sel;
+  if (!hasSel()) { a = Math.max(0, Math.min(total() - size, a - size / 2)); b = Math.min(total(), a + size); }
+  const count = Math.max(1, Math.min(40, Math.ceil((b - a) / (size / 2)))), last = Math.max(a, b - size);
+  let sum = null;
+  for (let i = 0; i < count; i++) {
+    const from = Math.round(count > 1 ? a + ((last - a) * i) / (count - 1) : a);
+    const p = powers(pick(render(doc.segs, doc.nch, from, Math.min(b, from + size))), size);
+    if (sum) for (let k = 0; k < p.length; k++) sum[k] += p[k];
+    else sum = p;
+  }
+  spectrum.set(sum.map((v) => v / count), doc.rate, size, false);
+  measured = { segs: doc.segs, a: sel[0], b: sel[1], chan };
+  drawSpectrum();
+}
+
+function listen(data, rate) { // spettro dell'ingresso
+  if ($('spec').hidden) return;
+  const size = fftSize(rate);
+  if (!tail || tail.rate !== rate || tail.ch.length !== data.length) tail = { rate, at: 0, ch: data.map(() => new Float32Array(size)) };
+  data.forEach((x, c) => {
+    const n = Math.min(size, x.length);
+    tail.ch[c].copyWithin(0, n);
+    tail.ch[c].set(x.subarray(x.length - n), size - n);
+  });
+  if (performance.now() - tail.at < 40) return;
+  tail.at = performance.now();
+  measured = null;
+  spectrum.set(powers(tail.ch.slice(0, 2), size), rate, size, true);
+  drawSpectrum();
+}
+
+for (const type of ['pointerdown', 'pointermove']) $('spec').addEventListener(type, (e) => {
+  if (type === 'pointermove' && !e.buttons) return;
+  const r = $('spec').getBoundingClientRect();
+  spectrum.touch = (e.clientX - r.left) / r.width;
+  drawSpectrum();
+});
+for (const type of ['pointerup', 'pointercancel']) $('spec').addEventListener(type, () => { spectrum.touch = null; drawSpectrum(); });
+
+// La forma d'onda si ridisegna solo quando cambia; altrimenti si copia l'immagine pronta.
+const pictures = {};
+function cached(name, g, w, h, a, b, paint) {
+  let p = pictures[name];
+  if (!p) p = pictures[name] = { cv: document.createElement('canvas') };
+  if (p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
+    p.cv.width = w; p.cv.height = h; // cambiando misura si cancella anche
+    paint(p.cv.getContext('2d'));
+    Object.assign(p, { segs: doc.segs, a, b });
+  }
+  if (w && h) g.drawImage(p.cv, 0, 0);
+}
+
 function draw() {
   drawRuler();
   drawMeter();
+  drawTimebar();
+  drawClock();
+  if (!live) drawSpectrum();
   const [g, w, h, d] = fit(wave);
   const [og, ow, oh] = fit(over);
   if (live) return drawLive(g, w, h, d, og, ow, oh);
   if (!doc) return;
-  for (let c = 0; c < doc.nch; c++) drawWave(g, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  cached('wave', g, w, h, view[0], view[1], (pg) => {
+    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+  });
   if (hasSel()) {
     g.fillStyle = 'rgba(90,150,255,.28)';
     g.fillRect(xOf(sel[0], w), chan === 1 ? h / 2 : 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), chan < 0 ? h : h / 2);
@@ -220,7 +351,7 @@ function draw() {
   for (const m of doc.marks) flag(g, xOf(m.at, w), h, d, m.name);
 
   const n = Math.max(1, total());
-  drawWave(og, ow, 0, oh, 0, 0, n);
+  cached('over', og, ow, oh, 0, n, (pg) => drawWave(pg, ow, 0, oh, 0, 0, n));
   og.fillStyle = '#ff9f1a';
   for (const m of doc.marks) og.fillRect((m.at / n) * ow, 0, 2 * d, oh);
   og.fillStyle = 'rgba(90,150,255,.35)';
@@ -231,12 +362,13 @@ function draw() {
 }
 
 function refresh() {
-  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, undo: !!undo.length, redo: !!redo.length };
+  const need = { doc: !!doc && total() > 0, sel: hasSel(), clip: !!doc && !!clip, stereo: total() > 0 && doc.nch === 2, undo: !!undo.length, redo: !!redo.length };
   if (recording) for (const k in need) need[k] = false;
   for (const b of document.querySelectorAll('[data-need]')) b.disabled = !need[b.dataset.need];
   $('file').disabled = !!recording;
   $('open').classList.toggle('off', !!recording);
   $('play').disabled = !need.doc || !!playing || !!input;
+  $('generate').disabled = !!input || opening;
   $('mon').classList.toggle('on', !!input);
   $('mon').disabled = !!recording || opening;
   $('pause').disabled = !playing;
@@ -250,7 +382,7 @@ function refresh() {
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
   if (chan >= 0) $('trim').disabled = true; // accorcerebbe anche l'altro canale
   if (doc) {
-    $('info').textContent = `${doc.name} · ${doc.rate} Hz · ${doc.info} · ${doc.nch === 1 ? 'mono' : doc.nch === 2 ? 'stereo' : doc.nch + ' canali'} · ${time(total())}`;
+    $('info').textContent = doc.name;
     for (const [id, n] of [['tStart', sel[0]], ['tEnd', sel[1]], ['tLen', sel[1] - sel[0]]]) $(id).textContent = `${time(n)} (${n})`;
     if (!playing) $('tPos').textContent = time(position());
   }
@@ -384,6 +516,8 @@ function stop() {
   halt();
   paused = null;
   loaded = null;
+  spectrum.reset();
+  measured = null;
   meter.rest();
   refresh();
 }
@@ -492,6 +626,7 @@ async function openInput() {
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
       drawMeter();
+      listen(data, rate);
     }, Number($('recRate').value) || undefined);
   } catch (e) {
     console.error(e);
@@ -719,7 +854,7 @@ function apply(name, arg) {
   const [a, b] = hasSel() ? sel : [0, total()];
   try {
     const data = render(doc.segs, doc.nch, a, b);
-    effects[name](chan < 0 ? data : [data[chan]], arg);
+    effects[name](chan < 0 || name === 'swap' ? data : [data[chan]], arg);
     commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: b - a }]), [...sel]);
   } catch (e) {
     console.error(e);
@@ -861,6 +996,15 @@ const actions = {
   silence: () => apply('silence'),
   reverse: () => apply('reverse'),
   invert: () => apply('invert'),
+  swap: () => apply('swap'),
+  generate: askGenerate,
+  spectrum: () => {
+    $('spec').hidden = !$('spec').hidden;
+    $('spectrum').classList.toggle('on', !$('spec').hidden);
+    spectrum.reset();
+    measured = null;
+    draw();
+  },
   dcOffset: () => apply('dcOffset'),
   fadeIn: () => ask('fadeIn', 'Fade in'),
   fadeOut: () => ask('fadeOut', 'Fade out'),
@@ -880,18 +1024,130 @@ for (const b of $('chans').children) b.addEventListener('click', () => {
 
 let pending = null;
 
-function drawCurve() {
-  const g = $('dGraph').getContext('2d'), w = 320, h = 160, f = CURVES[$('dCurve').value];
-  g.clearRect(0, 0, w, h);
-  g.strokeStyle = '#4fd1a5';
-  g.lineWidth = 3;
-  g.beginPath();
-  for (let x = 0; x <= w; x++) {
-    const t = pending === 'fadeOut' ? 1 - x / w : x / w;
-    g.lineTo(x, h - 4 - f(t) * (h - 8));
-  }
-  g.stroke();
+// Curva a punti per i fade: x = tempo, y = volume, tutti fra 0 e 1.
+const custom = { fadeIn: null, fadeOut: null };
+let grabbed = -1, behind = null, lastCurve = 'linear';
+
+const presetAt = (curve) => (x) => CURVES[curve](pending === 'fadeOut' ? 1 - x : x);
+const graphX = (x) => 24 + x * (1120 - 48), graphY = (y) => 520 - 24 - y * (520 - 48);
+
+function freeCurve() { // parte dalla curva scelta prima e la rende modificabile
+  custom[pending] = [0, 0.25, 0.5, 0.75, 1].map((x) => [x, presetAt(lastCurve)(x)]);
+  grabbed = -1;
 }
+
+function drawCurve() {
+  const g = $('dGraph').getContext('2d'), w = 1120, h = 520, free = $('dCurve').value === 'custom';
+  if (free && !custom[pending]) freeCurve();
+  if (!free) lastCurve = $('dCurve').value;
+  const f = free ? through(custom[pending]) : presetAt($('dCurve').value);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#2f6f8c'; // la forma d'onda come verrà
+  behind.forEach(([lo, hi], i) => {
+    const x = i / behind.length, v = f(x) * (h / 2 - 24);
+    g.fillRect(graphX(x), h / 2 - hi * v, 4, Math.max(2, (hi - lo) * v));
+  });
+  g.strokeStyle = '#4fd1a5';
+  g.lineWidth = 5;
+  g.beginPath();
+  for (let x = 0; x <= 1.0001; x += 0.005) g.lineTo(graphX(x), graphY(f(Math.min(1, x))));
+  g.stroke();
+  if (free) custom[pending].forEach(([x, y], i) => {
+    g.beginPath(); g.arc(graphX(x), graphY(y), i === grabbed ? 18 : 13, 0, 7);
+    g.fillStyle = i === grabbed ? '#ffcc4d' : '#eef0f4'; g.fill();
+  });
+  $('dRemove').disabled = !free || grabbed < 1 || grabbed >= custom[pending].length - 1;
+}
+
+function graphPoint(e) {
+  const r = $('dGraph').getBoundingClientRect(), clamp = (v) => Math.max(0, Math.min(1, v));
+  const px = ((e.clientX - r.left) / r.width) * 1120, py = ((e.clientY - r.top) / r.height) * 520;
+  return { px, py, x: clamp((px - 24) / (1120 - 48)), y: clamp((520 - 24 - py) / (520 - 48)) };
+}
+$('dGraph').addEventListener('pointerdown', (e) => {
+  $('dGraph').setPointerCapture(e.pointerId);
+  if ($('dCurve').value !== 'custom') { freeCurve(); $('dCurve').value = 'custom'; }
+  const list = custom[pending], p = graphPoint(e);
+  let best = 55; // distanza massima per afferrare un punto
+  grabbed = -1;
+  list.forEach(([x, y], i) => { const far = Math.hypot(graphX(x) - p.px, graphY(y) - p.py); if (far < best) { best = far; grabbed = i; } });
+  if (grabbed < 0 && list.length < 16 && p.x > 0.01 && p.x < 0.99) {
+    grabbed = list.findIndex(([x]) => x > p.x);
+    list.splice(grabbed, 0, [p.x, p.y]);
+  }
+  movePoint(e);
+});
+function movePoint(e) {
+  const list = custom[pending];
+  if (grabbed >= 0) {
+    const p = graphPoint(e), end = grabbed === 0 || grabbed === list.length - 1;
+    // gli estremi si muovono solo in altezza; gli altri non si scavalcano
+    list[grabbed] = [end ? list[grabbed][0] : Math.max(list[grabbed - 1][0] + 0.005, Math.min(list[grabbed + 1][0] - 0.005, p.x)), p.y];
+  }
+  drawCurve();
+}
+$('dGraph').addEventListener('pointermove', (e) => { if (e.buttons && $('dCurve').value === 'custom') movePoint(e); });
+$('dRemove').addEventListener('click', () => { custom[pending].splice(grabbed, 1); grabbed = -1; drawCurve(); });
+
+// ---------- generatore ----------
+
+let made = 0;
+
+function askGenerate() {
+  const places = doc ? [['insert', 'Inserisci al cursore'], ...(hasSel() ? [['fill', 'Riempi la selezione']] : []), ['append', 'Aggiungi in fondo al file'], ['new', 'File nuovo']] : [['new', 'File nuovo']];
+  $('gDest').replaceChildren(...places.map(([v, label]) => new Option(label, v)));
+  if (hasSel()) $('gDest').value = 'fill';
+  if (doc) { $('gRate').value = String(doc.rate); if (!$('gRate').value) $('gRate').value = '48000'; }
+  else if (!made) $('gRate').value = '48000';
+  fillGenerate();
+  $('gdlg').returnValue = '';
+  $('gdlg').showModal();
+}
+function fillGenerate() {
+  const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  show('gFreqRow', ['sine', 'square', 'triangle', 'saw'].includes($('gType').value));
+  show('gLevelRow', $('gType').value !== 'silence');
+  show('gSecsRow', $('gDest').value !== 'fill');
+  $('gNewRow').style.display = $('gDest').value === 'new' ? 'flex' : 'none';
+}
+$('gType').addEventListener('change', fillGenerate);
+$('gDest').addEventListener('change', fillGenerate);
+$('gdlg').addEventListener('close', () => {
+  if ($('gdlg').returnValue !== 'ok') return;
+  const num = (id) => parseFloat($(id).value.replace(',', '.'));
+  const type = $('gType').value, dest = $('gDest').value, fresh = dest === 'new';
+  const rate = fresh ? Number($('gRate').value) : doc.rate, nch = fresh ? Number($('gCh').value) : doc.nch;
+  const freq = num('gFreq'), db = type === 'silence' ? 0 : num('gLevel');
+  const n = dest === 'fill' ? sel[1] - sel[0] : Math.round(num('gSecs') * rate);
+  if ($('gFreqRow').style.display !== 'none' && !(freq > 0 && freq < rate / 2)) return say(`Scrivi una frequenza sotto ${rate / 2} Hz.`);
+  if (!(db <= 0 && db >= -120)) return say('Scrivi un livello in dB tra −120 e 0.');
+  if (!(n >= 1)) return say('Scrivi una durata maggiore di zero.');
+  if (n * nch > 120e6) return say(`Troppo lungo: con queste impostazioni si arriva a ${Math.floor(120e6 / nch / rate)} secondi.`);
+  if (fresh && dirty && !confirm('Si apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+  stop();
+  try {
+    const one = () => generate(type, { rate, n, freq, level: 10 ** (db / 20) });
+    const first = one(), noise = ['white', 'pink', 'brown'].includes(type);
+    // rumore: indipendente su ogni canale; forme d'onda: uguali
+    const ch = Array.from({ length: nch }, (_, c) => (c && noise ? one() : c ? first.slice() : first));
+    if (fresh) {
+      load({ rate, ch }, `generato-${++made}.wav`, '32 bit float');
+      preferred = ['wav', '32f'];
+      dirty = true;
+      say();
+      return refresh();
+    }
+    const at = dest === 'append' ? total() : sel[0], end = dest === 'fill' ? sel[1] : at;
+    if (chan >= 0) { // un canale solo: l'altro resta com'è, o in silenzio se l'audio è aggiunto
+      if (dest === 'fill') ch[1 - chan] = render(doc.segs, doc.nch, at, end)[1 - chan];
+      else ch[1 - chan].fill(0);
+    }
+    commit(splice(doc.segs, at, end, [{ buf: makeBuf(ch), start: 0, len: n }]), [at, at + n], shiftMarks(doc.marks, at, end, n));
+  } catch (e) {
+    console.error(e);
+    say('Memoria insufficiente: prova con una durata più corta.');
+  }
+});
 
 let filterType = 'high';
 function askFilter(type) {
@@ -906,8 +1162,18 @@ function ask(name, title, label, value) {
   $('dUnit').textContent = filter ? 'Hz' : 'dB';
   $('dTitle').textContent = `${title} · ${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
   $('dCurveRow').style.display = $('dGraph').style.display = fade ? '' : 'none';
+  $('dHint').style.display = fade ? 'flex' : 'none';
+  $('dlg').classList.toggle('wide', fade);
   $('dValueRow').style.display = fade ? 'none' : '';
-  if (fade) drawCurve();
+  if (fade) {
+    const [a, b] = hasSel() ? sel : [0, total()], c = Math.max(0, chan), columns = Math.min(260, b - a);
+    behind = Array.from({ length: columns }, (_, i) => {
+      const from = Math.floor(a + ((b - a) * i) / columns);
+      return range(doc.segs, c, from, Math.max(from + 1, Math.floor(a + ((b - a) * (i + 1)) / columns)));
+    });
+    grabbed = -1;
+    drawCurve();
+  }
   else { $('dLabel').textContent = label; $('dValue').value = value; }
   $('dlg').returnValue = '';
   $('dlg').showModal();
@@ -915,7 +1181,7 @@ function ask(name, title, label, value) {
 $('dCurve').addEventListener('change', drawCurve);
 $('dlg').addEventListener('close', () => {
   if ($('dlg').returnValue !== 'ok') return;
-  if (pending.startsWith('fade')) return apply(pending, $('dCurve').value);
+  if (pending.startsWith('fade')) return $('dCurve').value === 'custom' ? apply('envelope', custom[pending]) : apply(pending, $('dCurve').value);
   const db = parseFloat($('dValue').value.replace(',', '.'));
   if (pending === 'filter') {
     if (!(db >= 5 && db < doc.rate / 2)) return say(`Scrivi una frequenza tra 5 e ${Math.floor(doc.rate / 2) - 1} Hz.`);
@@ -930,7 +1196,7 @@ $('file').addEventListener('change', (e) => {
   e.target.value = '';
 });
 addEventListener('keydown', (e) => {
-  if ($('dlg').open || $('xdlg').open || $('mdlg').open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) return addMark();
   if (!doc || recording) return;
   if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }

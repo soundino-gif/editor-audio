@@ -21,7 +21,7 @@ button:active{transform:translateY(1px);filter:brightness(1.2)}
 button:disabled,select:disabled,.off{opacity:.38;pointer-events:none}
 button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa5ff;color:#fff}
 .transport{display:flex;gap:8px;padding:5px;background:#12141a;border-radius:34px;border:1px solid var(--line)}
-.transport button{width:50px;height:50px;border-radius:50%;padding:0}
+.transport button{width:45px;height:45px;border-radius:50%;padding:0}
 .transport svg{width:22px;height:22px;fill:currentColor}
 .transport #mon{font-weight:700;font-size:15px}
 #play{color:#4fe08a}#pause{color:#ffc44d}#stop{color:#eef0f4}#rec{color:#ff4d45}
@@ -73,7 +73,9 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 #chans[hidden]{display:none}
 #chans .tool{font-size:15px;font-weight:600}
 .tools i{width:1px;align-self:stretch;background:var(--line);margin:0 1px}
-.tool{width:50px;height:54px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
+.bar>button:not(.tool):not(#brand),.bar>.btn,.bar>select{min-height:40px}
+.keys b{color:#fff}
+.tool{width:46px;height:49px;padding:4px 0;border-radius:6px;flex-direction:column;gap:3px;font-size:10px;line-height:1}
 .tool svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
@@ -268,6 +270,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <h2>SounDino Studio</h2>
     <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da Dino Niero.</p>
     <p>soundino-gif.github.io/editor-audio</p>
+    <h2>Con una tastiera</h2>
+    <p class="keys"><b>Spazio</b> play e pausa<br><b>Invio</b> stop<br><b>R</b> registra<br><b>← →</b> indietro e avanti<br><b>Alt ← →</b> un campione alla volta<br><b>Maiusc ← →</b> allunga la selezione<br><b>↑ ↓</b> zoom<br><b>M</b> marker, <b>, .</b> marker prima e dopo<br><b>L</b> ciclo<br><b>⌘ Z X C V A</b> annulla, taglia, copia, incolla, tutto</p>
     <p style="font-size:12px">Esportazione MP3: LAME (lamejs), licenza LGPL, lame.sourceforge.net</p>
     <div class="row"><button class="primary">Chiudi</button></div>
   </form>

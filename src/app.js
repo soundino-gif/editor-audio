@@ -1470,16 +1470,65 @@ $('file').addEventListener('change', (e) => {
   if (e.target.files[0]) open(e.target.files[0]);
   e.target.value = '';
 });
+// ---------- tastiera ----------
+
+// Frecce: spostano il cursore (o l'ascolto) di un centesimo della vista;
+// con Alt di un campione, con Maiuscole allungano la selezione.
+let head = 0; // estremo che si muove con Maiuscole
+function jog(dir, extend, fine) {
+  const len = view[1] - view[0], step = fine ? 1 : Math.max(1, Math.round(len / 100));
+  const to = (n) => Math.max(0, Math.min(total(), n));
+  if (playing) return seek(Math.min(total() - 1, to(Math.floor(position()) + dir * Math.max(step, Math.round(doc.rate / 4)))));
+  const from = extend && hasSel() ? (head === sel[0] ? sel[0] : sel[1]) : dir < 0 || paused ? Math.floor(position()) : sel[1];
+  const at = to(from + dir * step);
+  if (extend) {
+    const other = from === sel[0] && hasSel() ? sel[1] : sel[0];
+    sel = [Math.min(at, other), Math.max(at, other)];
+  } else sel = [at, at];
+  head = at;
+  paused = null;
+  if (at < view[0] || at > view[1]) setView(at - len / 2, at + len / 2);
+  refresh();
+}
+function goTo(n) {
+  if (playing) return seek(Math.min(n, total() - 1));
+  paused = null;
+  sel = [n, n];
+  const len = view[1] - view[0];
+  if (n < view[0] || n > view[1]) setView(n - len / 2, n + len / 2);
+  refresh();
+}
+
 addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
-  if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) return addMark();
-  if (!doc || recording) return;
-  if (e.code === 'Space') { e.preventDefault(); if (playing) pause(); else play(); }
-  const k = e.key.toLowerCase();
-  const id = e.metaKey || e.ctrlKey
-    ? { z: e.shiftKey ? 'redo' : 'undo', x: 'cut', c: 'copy', v: 'paste', a: 'all' }[k]
-    : { backspace: 'del', delete: 'del' }[k];
-  if (id) { e.preventDefault(); if ($(id) ? !$(id).disabled : id === 'all' || hasSel()) actions[id](); }
+  const k = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
+  const press = (id) => { if (!$(id).disabled) $(id).click(); };
+  const free = { // comandi validi anche senza un file aperto
+    ' ': () => { if (recording) finishRecording(); else if (playing) pause(); else play(); },
+    enter: () => press('stop'),
+    r: () => record(),
+    m: addMark,
+  };
+  const withFile = {
+    arrowleft: () => jog(-1, e.shiftKey, e.altKey),
+    arrowright: () => jog(1, e.shiftKey, e.altKey),
+    arrowup: () => zoom(0.5),
+    arrowdown: () => zoom(2),
+    home: () => goTo(0),
+    end: () => goTo(total()),
+    ',': () => press('mPrev'),
+    '.': () => press('mNext'),
+    l: () => press('loop'),
+    backspace: () => press('del'),
+    delete: () => press('del'),
+  };
+  const shortcut = { z: e.shiftKey ? 'redo' : 'undo', x: 'cut', c: 'copy', v: 'paste', a: 'all' };
+  const fn = command ? shortcut[k] && (() => press(shortcut[k])) : free[k] ?? (doc && !recording ? withFile[k] : null);
+  if (!fn) return;
+  e.preventDefault();
+  document.activeElement?.blur(); // altrimenti Spazio premerebbe anche l'ultimo tasto toccato
+  if (e.repeat && !k.startsWith('arrow') && k !== ',' && k !== '.') return;
+  fn();
 });
 new ResizeObserver(draw).observe($('main'));
 addEventListener('beforeunload', (e) => { if (dirty || recording) e.preventDefault(); });

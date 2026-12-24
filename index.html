@@ -89,6 +89,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <header>
 <div class="bar files">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
+  <button id="fresh" data-need="doc">Nuovo</button>
   <button id="export" data-need="doc">Esporta</button>
   <span class="grow"></span>
   <button id="zin" data-need="doc">Zoom +</button>
@@ -2863,8 +2864,14 @@ document.addEventListener('visibilitychange', () => {
 
 let opening = false, frames = 0;
 
+// A 192 kHz arrivano cento pacchetti al secondo: si ridisegna al massimo venticinque volte.
+let soon = 0;
+function drawSoon() {
+  soon ||= setTimeout(() => { soon = 0; if (live) draw(); drawMeter(); }, 40);
+}
+
 // Apre l'ingresso e muove i livelli, senza ancora registrare.
-async function openInput() {
+async function openInput(rate = total() ? doc.rate : Number($('recRate').value) || undefined) {
   if (input || opening) return input;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.'); return null; }
   stop();
@@ -2876,13 +2883,13 @@ async function openInput() {
     input = await startRecorder((data, rate, capturing) => {
       meter.feed(data, rate);
       if (capturing) {
-        if (live) { liveFeed(data); draw(); }
+        if (live) { liveFeed(punch ? toChannels(data, live.ch.length) : data); drawSoon(); }
         frames += data[0].length;
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
-      drawMeter();
+      if (!live) drawSoon();
       listen(data, rate);
-    }, Number($('recRate').value) || undefined);
+    }, rate);
   } catch (e) {
     console.error(e);
     say(e.name === 'NotAllowedError' ? 'Permesso per il microfono negato.' : `Non riesco ad aprire l'ingresso: ${e.message || e.name}`);
@@ -2913,21 +2920,54 @@ async function monitor() {
   refresh();
 }
 
+// Con un file aperto la registrazione prosegue lì, dal cursore: { at, chan }.
+let punch = null;
+
+// Adatta l'ingresso ai canali del file.
+function toChannels(data, nch) {
+  if (data.length === nch) return data;
+  if (nch === 1) return [data[0].map((v, i) => (v + data[1][i]) / 2)];
+  return Array.from({ length: nch }, (_, c) => data[c] ?? data[0]);
+}
+
+// Riassunto di ciò che nel file viene prima, per vederlo scorrere insieme alla ripresa.
+function liveBefore(at) {
+  const out = Array.from({ length: doc.nch }, () => []);
+  const from = Math.max(0, at - 3600 * doc.rate); // oltre un'ora non serve
+  for (let i = from; i < at; i += 1 << 20) {
+    render(doc.segs, doc.nch, i, Math.min(at, i + (1 << 20))).forEach((x, c) => {
+      for (let k = 0; k < x.length; k += 256) {
+        let lo = 1e9, hi = -1e9, sum = 0;
+        const stop = Math.min(x.length, k + 256);
+        for (let j = k; j < stop; j++) { lo = Math.min(lo, x[j]); hi = Math.max(hi, x[j]); sum += x[j] * x[j]; }
+        out[c].push(lo, hi, Math.sqrt(sum / (stop - k)));
+      }
+    });
+  }
+  return out;
+}
+
 async function record() {
   if (recording) return finishRecording();
-  if (opening) return;
-  if (dirty && !confirm('La registrazione apre un file nuovo e le modifiche non esportate andranno perse. Continuo?')) return;
+  if (opening || busy) return;
+  const at = total() ? Math.min(total(), Math.floor(position())) : -1;
   stop();
+  if (at >= 0 && input && input.rate !== doc.rate) await closeInput();
   const r = await openInput();
   if (!r) return;
+  if (at >= 0 && r.rate !== doc.rate) {
+    await closeInput();
+    say(`L'ingresso non può lavorare a ${doc.rate} Hz come questo file.`);
+    return refresh();
+  }
+  punch = at >= 0 ? { at, chan } : null;
+  live = { rate: r.rate, frames: Math.max(0, at), ch: punch ? liveBefore(at) : Array.from({ length: r.nch }, () => []), marks: [] };
   recording = r;
-  frames = 0;
+  frames = Math.max(0, at);
   meter.reset(r.nch);
-  live = { rate: r.rate, frames: 0, ch: Array.from({ length: r.nch }, () => []), marks: [] };
   r.start();
   refresh();
-  say(`● Registro: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
-  refresh();
+  say(`● Registro${punch ? ` da ${time(at)}` : ''}: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
 }
 
 async function finishRecording() {
@@ -2935,17 +2975,43 @@ async function finishRecording() {
   const r = input;
   recording = {};
   const ch = await closeInput();
-  const marks = live?.marks ?? [];
+  const marks = live?.marks ?? [], p = punch, n = ch[0].length;
   live = null;
+  punch = null;
   recording = null;
-  if (ch[0].length) {
+  if (n && p) {
+    // come un nastro: dal cursore in poi la ripresa prende il posto di ciò che c'era
+    const end = Math.min(total(), p.at + n);
+    let data = toChannels(ch, doc.nch);
+    if (p.chan >= 0) {
+      const mine = data[p.chan];
+      data = render(doc.segs, doc.nch, p.at, end).map((x) => { const y = new Float32Array(n); y.set(x); return y; });
+      data[p.chan] = mine;
+    }
+    commit(splice(doc.segs, p.at, end, [{ buf: makeBuf(data), start: 0, len: n }]), [p.at + n, p.at + n],
+      [...doc.marks, ...marks.map((m, i) => ({ at: Math.min(m.at, p.at + n), name: `M${doc.marks.length + i + 1}` }))].sort((x, y) => x.at - y.at));
+    say(`Registrato da ${time(p.at)} a ${time(p.at + n)}. Rec prosegue da qui; Annulla rimette com'era.`);
+  } else if (n) {
     load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
+    sel = [n, n]; // un altro tocco su rec prosegue dalla fine
     doc.marks = marks.filter((m) => m.at <= total());
     dirty = true;
     remember();
     preferred = ['wav', '32f'];
-    say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Ricordati di esportarla.`);
+    say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Rec prosegue dalla fine.`);
   } else say('Non è arrivato nessun audio.');
+  refresh();
+}
+
+// Chiude il file, per cominciare da capo.
+function newFile() {
+  if (dirty && !confirm('Le modifiche non esportate andranno perse. Chiudo questo file?')) return;
+  stop();
+  doc = null; sel = [0, 0]; view = [0, 1]; undo = []; redo = []; dirty = false; chan = -1;
+  $('info').textContent = 'Nessun file aperto';
+  for (const id of ['tStart', 'tEnd', 'tLen', 'tPos']) $(id).textContent = '–';
+  meter.reset();
+  say('Apri un file, oppure tocca il tasto rosso per registrare.');
   refresh();
 }
 
@@ -3388,6 +3454,7 @@ const actions = {
   toStart: () => goTo(0),
   toEnd: () => goTo(total()),
   export: askExport,
+  fresh: newFile,
   mark: addMark,
   mPrev: () => jump(-1),
   mNext: () => jump(1),

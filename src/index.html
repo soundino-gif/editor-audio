@@ -65,6 +65,7 @@ dialog h2{font-size:17px}
 dialog label{display:flex;gap:10px;align-items:center}
 dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
+.note{color:var(--dim);font-size:13px;line-height:1.4}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .mk{color:#ffb03a}
 .tools{gap:3px}
@@ -81,7 +82,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div class="bar files">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <button id="export" data-need="doc">Esporta</button>
-  <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da SounDino</span></button>
+  <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da Dino Niero</span></button>
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
   <button id="zsel" data-need="sel">Zoom selezione</button>
@@ -109,6 +110,10 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="hipass" data-need="doc" title="Filtro passa-alto" aria-label="Filtro passa-alto"><svg viewBox="0 0 24 24"><path d="M3 19c5 0 6-13 10-13h8"/></svg><span>P.alto</span></button>
   <button class="tool" id="lopass" data-need="doc" title="Filtro passa-basso" aria-label="Filtro passa-basso"><svg viewBox="0 0 24 24"><path d="M3 6h8c4 0 5 13 10 13"/></svg><span>P.basso</span></button>
   <i></i>
+  <button class="tool" id="tempo" data-need="doc" title="Cambia tempo" aria-label="Cambia tempo senza cambiare tono"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg><span>Tempo</span></button>
+  <button class="tool" id="pitch" data-need="doc" title="Cambia tono" aria-label="Cambia tono senza cambiare durata"><svg viewBox="0 0 24 24"><circle cx="8" cy="18" r="3"/><path d="M11 18V4l6 3M19 11v9M16.500 13.500L19 11l2.500 2.500"/></svg><span>Tono</span></button>
+  <button class="tool" id="noise" data-need="doc" title="Riduci il rumore di fondo" aria-label="Riduci il rumore di fondo"><svg viewBox="0 0 24 24"><path d="M2 12l2-6 2 11 2-9 2 7 2-4h10"/></svg><span>Rumore</span></button>
+  <i></i>
   <button class="tool" id="fadeIn" data-need="doc" title="Fade in" aria-label="Fade in"><svg viewBox="0 0 24 24"><path d="M3 20L21 4v16z"/></svg><span>Fade in</span></button>
   <button class="tool" id="fadeOut" data-need="doc" title="Fade out" aria-label="Fade out"><svg viewBox="0 0 24 24"><path d="M3 4l18 16H3z"/></svg><span>Fade out</span></button>
   <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
@@ -125,7 +130,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <canvas id="ruler" aria-hidden="true"></canvas>
   <canvas id="wave"></canvas>
   <canvas id="meter" aria-label="Indicatore di livello"></canvas>
-  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da SounDino</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
+  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da Dino Niero</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
 </div>
 <canvas id="spec" hidden aria-label="Spettro"></canvas>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
@@ -139,6 +144,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
+  <button id="bpm" aria-label="Griglia in battute">♩ BPM</button>
+  <button id="slice" data-need="doc">Slice</button>
   <button id="mPrev" class="mk" aria-label="Marker precedente">◀⚑</button>
   <button id="mark" class="mk">⚑ Marker</button>
   <button id="mNext" class="mk" aria-label="Marker successivo">⚑▶</button>
@@ -182,6 +189,73 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></div>
   </form>
 </dialog>
+<dialog id="tdlg">
+  <form method="dialog">
+    <h2 id="tTitle"></h2>
+    <label>Da <input id="tFrom" type="number" step="any" min="1" inputmode="decimal"> a <input id="tTo" type="number" step="any" min="1" inputmode="decimal"> BPM</label>
+    <label>Velocità <input id="tSpeed" type="number" step="any" min="1" inputmode="decimal"> %</label>
+    <label>Tipo di suono <select id="tMode"><option value="music">Musica</option><option value="rhythm">Voce e percussioni</option></select></label>
+    <p id="tNote" class="note"></p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="pdlg">
+  <form method="dialog">
+    <h2 id="pTitle"></h2>
+    <label>Semitoni <select id="pSemi"></select></label>
+    <label>Centesimi <input id="pCents" type="number" step="1" min="-100" max="100" inputmode="text" value="0"></label>
+    <label>Tipo di suono <select id="pMode"><option value="music">Musica</option><option value="rhythm">Voce e percussioni</option></select></label>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="ndlg">
+  <form method="dialog">
+    <h2>Riduzione del rumore</h2>
+    <p class="note">1. Seleziona un pezzetto dove c'è solo il rumore di fondo e memorizzalo.</p>
+    <button type="button" id="nLearn">Memorizza il rumore</button>
+    <p id="nNote" class="note"></p>
+    <p class="note">2. Seleziona la parte da pulire, oppure niente per tutto il file, e applica.</p>
+    <label>Riduzione <select id="nDb"><option value="6">Leggera (6 dB)</option><option value="12" selected>Media (12 dB)</option><option value="20">Forte (20 dB)</option><option value="30">Massima (30 dB)</option></select></label>
+    <div class="row"><button value="cancel">Chiudi</button><button id="nOk" value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="bdlg">
+  <form method="dialog">
+    <h2>Battute e BPM</h2>
+    <label>Righello in <select id="bOn"><option value="">Secondi</option><option value="1">Battute</option></select></label>
+    <label>Velocità <input id="bBpm" type="number" step="any" min="20" max="400" inputmode="decimal"> BPM</label>
+    <label>Misura <select id="bSign"><option>4/4</option><option>3/4</option><option>2/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+    <label>Aggancia la selezione <select id="bSnap"><option value="0">No</option><option value="bar">Battuta</option><option value="1">1/4</option><option value="0.5">1/8</option><option value="0.25">1/16</option></select></label>
+    <label><input id="bHere" type="checkbox" style="width:24px;min-height:24px"> <span id="bHereText"></span></label>
+    <div id="bFind" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">La selezione dura <input id="bBars" type="number" min="1" step="1" value="1" inputmode="numeric" style="width:64px"> battute <button type="button" id="bCalc">Calcola BPM</button></div>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">OK</button></div>
+  </form>
+</dialog>
+<dialog id="sdlg">
+  <form method="dialog">
+    <h2 id="sTitle"></h2>
+    <label>Taglia <select id="sHow"><option value="onsets">A ogni colpo</option><option value="grid">Sulla griglia BPM</option><option value="equal">In parti uguali</option></select></label>
+    <label id="sSensRow">Sensibilità <input id="sSens" type="range" min="0" max="100" value="50" style="flex:1;padding:0"></label>
+    <label id="sGridRow">Ogni <select id="sGrid"><option value="bar">Battuta</option><option value="1">1/4</option><option value="0.5" selected>1/8</option><option value="0.25">1/16</option></select> <span id="sBpm"></span></label>
+    <label id="sPartsRow">Parti <select id="sParts"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></label>
+    <p class="note">L'audio non cambia: mette un marker a ogni taglio. Poi tocca due volte una parte per selezionarla.</p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Slice</button></div>
+  </form>
+</dialog>
+<dialog id="wdlg">
+  <form method="dialog">
+    <h2 id="wTitle"></h2>
+    <progress id="wBar" max="1" style="width:100%"></progress>
+    <div class="row"><button value="cancel">Annulla</button></div>
+  </form>
+</dialog>
+<dialog id="rdlg">
+  <form method="dialog">
+    <h2>Pronto</h2>
+    <p id="rNote" class="note"></p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Salva</button></div>
+  </form>
+</dialog>
 <dialog id="mdlg">
   <form method="dialog">
     <h2>Marker</h2>
@@ -192,7 +266,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <dialog id="adlg">
   <form method="dialog">
     <h2>SounDino Studio</h2>
-    <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da SounDino.</p>
+    <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da Dino Niero.</p>
     <p>soundino-gif.github.io/editor-audio</p>
     <p style="font-size:12px">Esportazione MP3: LAME (lamejs), licenza LGPL, lame.sourceforge.net</p>
     <div class="row"><button class="primary">Chiudi</button></div>
@@ -201,6 +275,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <dialog id="xdlg">
   <form method="dialog">
     <h2>Esporta</h2>
+    <label id="xWhatRow">Cosa <select id="xWhat"></select></label>
     <label>Formato <select id="xType"><option value="wav">WAV</option><option value="aif">AIF</option><option value="flac">FLAC</option><option value="mp3">MP3</option></select></label>
     <label>Qualità <select id="xDepth"></select></label>
     <p id="xNote" style="color:var(--dim);font-size:12px"></p>
@@ -212,7 +287,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <script src="meter.js"></script>
 <script src="marks.js"></script>
 <script src="generate.js"></script>
-<script src="spectrum.js"></script>
+<script id="fftcode" src="spectrum.js"></script>
+<script id="dspcode" src="dsp.js"></script>
 <script src="display.js"></script>
 <script src="record.js"></script>
 <script src="app.js"></script>

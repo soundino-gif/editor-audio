@@ -514,29 +514,37 @@ function predict(x, i, order) {
 }
 
 // ZIP senza compressione: serve dove la pagina non può salvare direttamente l'audio.
-function zipStore(name, data) {
+function zipStore(files) { // files: [[nome, dati], ...]
   const table = Array.from({ length: 256 }, (_, i) => {
     let c = i;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     return c >>> 0;
   });
-  let crc = 0xffffffff;
-  for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
-  crc = (crc ^ 0xffffffff) >>> 0;
-  const file = new TextEncoder().encode(name);
-  const local = 30 + file.length, central = 46 + file.length;
-  const u8 = new Uint8Array(local + data.length + central + 22);
+  const list = files.map(([name, data]) => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
+    return { name: new TextEncoder().encode(name), data, crc: (crc ^ 0xffffffff) >>> 0 };
+  });
+  const central = list.reduce((n, f) => n + 46 + f.name.length, 0);
+  const u8 = new Uint8Array(list.reduce((n, f) => n + 30 + f.name.length + f.data.length, 0) + central + 22);
   const dv = new DataView(u8.buffer);
   const u16 = (o, v) => dv.setUint16(o, v, true), u32 = (o, v) => dv.setUint32(o, v, true);
-  const entry = (o) => { // campi comuni alle due intestazioni
-    u16(o, 20); u16(o + 2, 0x800); u16(o + 8, 0x21); u32(o + 10, crc);
-    u32(o + 14, data.length); u32(o + 18, data.length); u16(o + 22, file.length);
+  const entry = (o, f) => { // campi comuni alle due intestazioni
+    u16(o, 20); u16(o + 2, 0x800); u16(o + 8, 0x21); u32(o + 10, f.crc);
+    u32(o + 14, f.data.length); u32(o + 18, f.data.length); u16(o + 22, f.name.length);
   };
-  u32(0, 0x04034b50); entry(4); u8.set(file, 30); u8.set(data, local);
-  const cd = local + data.length;
-  u32(cd, 0x02014b50); u16(cd + 4, 20); entry(cd + 6); u8.set(file, cd + 46);
-  const end = cd + central;
-  u32(end, 0x06054b50); u16(end + 8, 1); u16(end + 10, 1); u32(end + 12, central); u32(end + 16, cd);
+  let o = 0;
+  for (const f of list) {
+    f.at = o;
+    u32(o, 0x04034b50); entry(o + 4, f); u8.set(f.name, o + 30); u8.set(f.data, o + 30 + f.name.length);
+    o += 30 + f.name.length + f.data.length;
+  }
+  const cd = o;
+  for (const f of list) {
+    u32(o, 0x02014b50); u16(o + 4, 20); entry(o + 6, f); u32(o + 42, f.at); u8.set(f.name, o + 46);
+    o += 46 + f.name.length;
+  }
+  u32(o, 0x06054b50); u16(o + 8, list.length); u16(o + 10, list.length); u32(o + 12, central); u32(o + 16, cd);
   return u8;
 }
 

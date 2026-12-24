@@ -16,8 +16,21 @@ let dirty = false;       // modifiche non ancora esportate
 let takes = 0;
 let preferred = ['wav', '32f']; // formato proposto in Esporta
 
-let downloads = null;
-window.claude?.use?.('downloads').then((d) => { downloads = d; });
+// Griglia musicale: offset è il campione dove comincia la battuta 1.
+const grid = { on: false, bpm: 120, beats: 4, unit: 4, offset: 0, snap: '0' };
+const quarter = () => (60 / grid.bpm) * doc.rate;
+const beatLen = () => (quarter() * 4) / grid.unit;
+const gridLen = (v) => (v === 'bar' ? beatLen() * grid.beats : quarter() * Number(v));
+function snapped(n) {
+  if (!grid.on || !Number(grid.snap) && grid.snap !== 'bar') return n;
+  const g = gridLen(grid.snap);
+  return Math.max(0, Math.min(total(), Math.round(grid.offset + Math.round((n - grid.offset) / g) * g)));
+}
+function musical(n) { // battuta.movimento.tick (480 per movimento)
+  const t = Math.floor(((n - grid.offset) / beatLen()) * 480 + 1e-6), beat = Math.floor(t / 480), bar = Math.floor(beat / grid.beats);
+  const two = (v, k) => String(v).padStart(k, '0');
+  return `${bar < 0 ? String(bar + 1).padStart(3, ' ') : two(bar + 1, 3)}.${two(beat - bar * grid.beats + 1, 2)}.${two(t - beat * 480, 3)}`;
+}
 
 const total = () => (doc ? lengthOf(doc.segs) : 0);
 const say = (t = '') => { $('msg').textContent = t; };
@@ -205,6 +218,7 @@ function drawTimebar() {
     from = Math.max(0, live.frames - 10 * rate); to = from + 10 * rate;
   } else if (total()) ({ rate } = doc, [from, to] = view);
   else return;
+  if (grid.on && !live) return drawBars(g, w, h, d, true);
   const t0 = from / rate, span = (to - from) / rate, least = (span * 95 * d) / w;
   let step = [15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find((s) => s >= least) ?? 14400, parts = step === 15 ? 3 : 6;
   if (least <= 10) {
@@ -226,6 +240,30 @@ function drawTimebar() {
   }
 }
 
+// Battute e movimenti: numeri sul righello, linee sottili sulla forma d'onda.
+function drawBars(g, w, h, d, ruler) {
+  const beat = beatLen(), px = (beat / (view[1] - view[0])) * w, bar = grid.beats;
+  let step = 1; // in movimenti: si diradano quando sono troppo fitti
+  if (px < 12 * d) for (step = bar; step * px < 12 * d; ) step *= 2;
+  else if (ruler && px > 90 * d) step = 0.25;
+  let labels = px > 60 * d ? 1 : bar;
+  while (labels * px < 34 * d) labels *= 2;
+  g.font = `${11 * d}px system-ui`;
+  g.textBaseline = 'middle';
+  for (let i = Math.ceil((view[0] - grid.offset) / beat / step - 1e-9); ; i++) {
+    const k = i * step, x = ((grid.offset + k * beat - view[0]) / (view[1] - view[0])) * w;
+    if (x > w) break;
+    const first = k % bar === 0, whole = Number.isInteger(k);
+    if (!ruler) { g.fillStyle = first ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.12)'; g.fillRect(x, 0, d, h); continue; }
+    g.fillStyle = first ? '#ffcc4d' : whole ? '#8d95a3' : '#4a5262';
+    g.fillRect(x, first ? h * 0.3 : whole ? h * 0.55 : h * 0.75, d, h);
+    if (k % labels) continue;
+    const n = Math.floor(k / bar);
+    g.fillStyle = first ? '#ffe2a0' : '#8d95a3';
+    g.fillText(first ? String(n + 1) : `${n + 1}.${k - n * bar + 1}`, x + 4 * d, h * 0.42);
+  }
+}
+
 function clock(seconds) {
   const ms = Math.floor(seconds * 1000 + 1e-6), two = (v) => String(v).padStart(2, '0');
   return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${String(ms % 1000).padStart(3, '0')}`;
@@ -236,7 +274,7 @@ function drawClock() {
   const short = (n) => (doc && !input ? clock(n / doc.rate).slice(3) : '--:--.---');
   const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
   drawDisplay(g, w, h, d, {
-    time: clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
+    time: grid.on && doc && !input ? musical(position()) : clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
     rate: source ? String(source.rate / 1000).replace('.', ',') : '--',
     bits: source?.info.match(/^\d+/)?.[0] ?? '--',
     float: !!source?.info.includes('float'),
@@ -335,6 +373,7 @@ function draw() {
   cached('wave', g, w, h, view[0], view[1], (pg) => {
     for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
   });
+  if (grid.on) drawBars(g, w, h, d, false);
   if (hasSel()) {
     g.fillStyle = 'rgba(90,150,255,.28)';
     g.fillRect(xOf(sel[0], w), chan === 1 ? h / 2 : 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), chan < 0 ? h : h / 2);
@@ -380,6 +419,10 @@ function refresh() {
   $('empty').style.display = doc || recording ? 'none' : '';
   $('chans').hidden = !doc || doc.nch !== 2;
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
+  $('bpm').disabled = !doc || !!recording;
+  $('bpm').textContent = grid.on ? `♩ ${Number(grid.bpm.toFixed(2)).toString().replace('.', ',')}` : '♩ BPM';
+  $('bpm').classList.toggle('on', grid.on);
+  if (chan >= 0) $('tempo').disabled = true; // la durata deve restare uguale nei due canali
   if (chan >= 0) $('trim').disabled = true; // accorcerebbe anche l'altro canale
   if (doc) {
     $('info').textContent = doc.name;
@@ -405,7 +448,17 @@ const zoom = (f) => {
 // ---------- tocco ----------
 
 const fingers = new Map();
-let drag = null, pinch = null;
+let drag = null, pinch = null, tap = { t: 0, x: 0 };
+
+// Doppio tocco: seleziona la parte fra due marker; se sta suonando, suona quella.
+function pickPart(n) {
+  const edges = [0, ...doc.marks.map((m) => m.at), total()];
+  const wasPlaying = !!playing;
+  stop();
+  sel = [edges.findLast((v) => v <= n), edges.find((v) => v > n) ?? total()];
+  if (wasPlaying) play();
+  refresh();
+}
 
 const sampleAt = (x) => {
   const r = wave.getBoundingClientRect();
@@ -425,7 +478,7 @@ wave.addEventListener('pointerdown', (e) => {
   fingers.set(e.pointerId, e.clientX);
   if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
   if (fingers.size > 2) return;
-  const s = sampleAt(e.clientX), r = wave.getBoundingClientRect();
+  const s = snapped(sampleAt(e.clientX)), r = wave.getBoundingClientRect();
   const near = (n) => Math.abs(xOf(n, r.width) - (e.clientX - r.left)) < 22;
   // vicino a un bordo della selezione lo si sposta, altrimenti se ne crea una nuova
   const anchor = hasSel() && near(sel[0]) ? sel[1] : hasSel() && near(sel[1]) ? sel[0] : null;
@@ -448,7 +501,7 @@ wave.addEventListener('pointermove', (e) => {
   } else if (drag) {
     if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
     if (!drag.moved) return;
-    const s = sampleAt(e.clientX);
+    const s = snapped(sampleAt(e.clientX));
     sel = [Math.min(s, drag.anchor), Math.max(s, drag.anchor)];
     refresh();
   }
@@ -457,7 +510,12 @@ wave.addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) {
   wave.addEventListener(type, (e) => {
     fingers.delete(e.pointerId);
-    if (type === 'pointerup' && drag && !drag.moved) seek(sel[0]);
+    if (type === 'pointerup' && drag && !drag.moved) {
+      const twice = e.timeStamp - tap.t < 400 && Math.abs(e.clientX - tap.x) < 30;
+      tap = { t: twice ? 0 : e.timeStamp, x: e.clientX };
+      if (twice && doc.marks.length) pickPart(sampleAt(e.clientX));
+      else seek(sel[0]);
+    }
     if (!fingers.size) { drag = null; pinch = null; }
   });
 }
@@ -701,6 +759,7 @@ function load(audio, name, info) {
   sel = [0, 0]; view = [0, len]; undo = []; redo = []; paused = null; dirty = false;
   meter.reset(doc.nch);
   chan = -1;
+  grid.offset = 0;
 }
 
 async function open(file) {
@@ -750,6 +809,11 @@ function fillQuality(value) {
 }
 
 function askExport() {
+  const what = [['file', 'Tutto il file']];
+  if (hasSel()) what.push(['sel', 'Solo la selezione']);
+  if (doc.marks.length) what.push(['parts', `Le ${parts().length} parti fra i marker, separate`]);
+  $('xWhat').replaceChildren(...what.map(([v, label]) => new Option(label, v)));
+  $('xWhatRow').style.display = what.length > 1 ? '' : 'none';
   $('xType').value = preferred[0];
   fillQuality(preferred[1]);
   $('xdlg').returnValue = '';
@@ -776,47 +840,70 @@ async function resample(audio, rate) {
   return { rate, ch: Array.from({ length: nch }, (_, c) => out.getChannelData(c)) };
 }
 
+// Le parti fra un marker e l'altro (quelle sotto i 5 ms si saltano).
+function parts() {
+  const edges = [...new Set([0, ...doc.marks.map((m) => m.at), total()])];
+  return edges.slice(1).map((b, i) => [edges[i], b]).filter(([a, b]) => b - a > doc.rate * 0.005);
+}
+
 async function save() {
-  say('Preparo il file…');
-  await new Promise((r) => setTimeout(r, 30));
+  const [type, depth] = preferred, what = $('xWhat').value || 'file';
+  const pieces = what === 'sel' ? [[...sel]] : what === 'parts' ? parts() : [[0, total()]];
+  const base = doc.name.replace(/\.[^.]*$/, ''), files = [];
   try {
-    const [type, depth] = preferred;
-    const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch) };
-    const bytes = type === 'mp3'
-      ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
-      : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), doc.marks)
-      : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
-    const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
-    if (downloads) {
-      // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
-      const zip = `${filename}.zip`;
-      await downloads.save({ filename: zip, data: new Blob([zipStore(filename, bytes)]) });
-      say(`Salvato ${zip}. In File, toccalo per estrarre ${filename}.`);
-    } else {
-      const file = new File([bytes], filename);
-      const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-      if (installed && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file] });
-          dirty = false;
-          return say(`Fatto: ${filename}`);
-        } catch (e) {
-          if (e.name === 'AbortError') return say('Salvataggio annullato.');
-        }
-      }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([bytes]));
-      a.download = filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      say(`Esportazione richiesta: ${filename}`);
+    for (const [i, [a, b]] of pieces.entries()) {
+      say(pieces.length > 1 ? `Preparo ${i + 1} di ${pieces.length}…` : 'Preparo il file…');
+      await new Promise((r) => setTimeout(r, 30));
+      const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch, a, b) };
+      const marks = what === 'parts' ? [] : doc.marks.filter((m) => m.at >= a && m.at <= b).map((m) => ({ ...m, at: m.at - a }));
+      const bytes = type === 'mp3' ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
+        : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), marks)
+        : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
+      const suffix = what === 'parts' ? String(i + 1).padStart(2, '0') : what === 'sel' ? 'selezione' : 'modificato';
+      files.push([`${base}-${suffix}.${type}`, bytes]);
     }
-    dirty = false;
+    await deliver(files, what === 'file');
   } catch (e) {
     console.error(e);
-    say(`Esportazione non riuscita: ${e.code === 'declined' ? 'salvataggio annullato' : e.message || e.code}`);
+    say(`Esportazione non riuscita: ${e.message || e.name}`);
   }
 }
+
+let ready = null; // file pronti che aspettano un tocco per la condivisione
+async function deliver(files, whole) {
+  const done = files.length > 1 ? `${files.length} file` : files[0][0];
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const list = files.map(([name, bytes]) => new File([bytes], name));
+  if (installed && navigator.canShare?.({ files: list })) {
+    try {
+      await navigator.share({ files: list });
+      if (whole) dirty = false;
+      return say(`Fatto: ${done}`);
+    } catch (e) {
+      if (e.name === 'AbortError') return say('Salvataggio annullato.');
+      if (e.name === 'NotAllowedError' && !ready) { // la preparazione è durata troppo: serve un altro tocco
+        ready = [files, whole];
+        $('rNote').textContent = done;
+        $('rdlg').returnValue = '';
+        $('rdlg').showModal();
+        return say();
+      }
+    }
+  }
+  const [name, bytes] = files.length > 1 ? [`${doc.name.replace(/\.[^.]*$/, '')}-parti.zip`, zipStore(files)] : files[0];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  if (whole) dirty = false;
+  say(`Esportazione richiesta: ${name}`);
+}
+$('rdlg').addEventListener('close', async () => {
+  const args = ready;
+  if ($('rdlg').returnValue === 'ok') await deliver(...args);
+  ready = null;
+});
 
 // ---------- comandi ----------
 
@@ -842,8 +929,10 @@ function history(from, to) {
   stop();
   dirty = true;
   const wasAll = view[0] === 0 && view[1] >= total();
-  to.push({ segs: doc.segs, sel, marks: doc.marks });
-  ({ segs: doc.segs, sel, marks: doc.marks } = from.pop());
+  const step = from.pop(), { bpm, offset } = grid;
+  to.push({ segs: doc.segs, sel, marks: doc.marks, grid: step.grid && { bpm, offset } });
+  ({ segs: doc.segs, sel, marks: doc.marks } = step);
+  Object.assign(grid, step.grid); // solo per i cambi di tempo
   if (wasAll) setView(0, total());
   else setView(view[0], view[1]);
   refresh();
@@ -998,6 +1087,11 @@ const actions = {
   invert: () => apply('invert'),
   swap: () => apply('swap'),
   generate: askGenerate,
+  tempo: askTempo,
+  pitch: askPitch,
+  noise: askNoise,
+  bpm: askGrid,
+  slice: askSlice,
   brand: () => $('adlg').showModal(),
   spectrum: () => {
     $('spec').hidden = !$('spec').hidden;
@@ -1089,6 +1183,186 @@ function movePoint(e) {
 }
 $('dGraph').addEventListener('pointermove', (e) => { if (e.buttons && $('dCurve').value === 'custom') movePoint(e); });
 $('dRemove').addEventListener('click', () => { custom[pending].splice(grabbed, 1); grabbed = -1; drawCurve(); });
+
+// ---------- lavori lunghi, in un Worker ----------
+
+// Restituisce il risultato, oppure null se annullato.
+function work(title, op, ch, args) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([$('fftcode').textContent, $('dspcode').textContent], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    const end = (fn, value) => {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      $('wdlg').onclose = null;
+      $('wdlg').close();
+      fn(value);
+    };
+    worker.onmessage = ({ data }) => { if (data.result) end(resolve, data.result); else $('wBar').value = data.progress; };
+    worker.onerror = (e) => { e.preventDefault(); end(reject, new Error(e.message || 'errore nel calcolo')); };
+    $('wdlg').onclose = () => end(resolve, null);
+    $('wTitle').textContent = title;
+    $('wBar').value = 0;
+    $('wdlg').showModal();
+    worker.postMessage({ op, ch, args, rate: doc.rate }, op === 'onsets' ? [] : ch.map((x) => x.buffer));
+  });
+}
+
+const region = () => (hasSel() ? [...sel] : [0, total()]);
+const where = () => `${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
+const number = (id) => parseFloat($(id).value.replace(',', '.'));
+function dialog(id, fill, done) { // apre la finestra; done solo se confermata
+  fill?.();
+  $(id).returnValue = '';
+  $(id).onclose = () => { if ($(id).returnValue === 'ok') done(); };
+  $(id).showModal();
+}
+
+async function process(title, op, args) {
+  const [a, b] = region();
+  stop();
+  try {
+    const data = render(doc.segs, doc.nch, a, b);
+    const result = await work(title, op, chan < 0 ? data : [data[chan]], args);
+    if (!result) { say('Annullato.'); return false; }
+    if (chan < 0) data.splice(0, data.length, ...result);
+    else data[chan] = result[0];
+    const n = data[0].length, ratio = n / (b - a);
+    const marks = doc.marks.map((m) => (m.at <= a ? m : { ...m, at: m.at >= b ? m.at + n - (b - a) : Math.round(a + (m.at - a) * ratio) }));
+    commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: n }]), hasSel() ? [a, a + n] : [0, 0], marks);
+    return true;
+  } catch (e) {
+    console.error(e);
+    say('Non ci sono riuscito, forse manca memoria: prova con una selezione più corta.');
+    return false;
+  }
+}
+
+function tempoNote() {
+  const speed = number('tSpeed'), [a, b] = region();
+  $('tNote').textContent = speed > 0 ? `Durata: da ${time(b - a)} a ${time(((b - a) * 100) / speed)}. Il tono non cambia.` : '';
+}
+const tidy = (v) => String(Number(v.toFixed(3)));
+$('tSpeed').addEventListener('input', () => { if (number('tSpeed') > 0) $('tTo').value = tidy((number('tFrom') * number('tSpeed')) / 100); tempoNote(); });
+for (const id of ['tFrom', 'tTo']) $(id).addEventListener('input', () => { if (number('tFrom') > 0 && number('tTo') > 0) $('tSpeed').value = tidy((number('tTo') / number('tFrom')) * 100); tempoNote(); });
+
+function askTempo() {
+  dialog('tdlg', () => {
+    $('tTitle').textContent = `Tempo · ${where()}`;
+    $('tFrom').value = $('tTo').value = tidy(grid.bpm);
+    $('tSpeed').value = 100;
+    tempoNote();
+  }, async () => {
+    const speed = number('tSpeed'), to = number('tTo'), [a, b] = region();
+    if (!(speed >= 25 && speed <= 400)) return say('Scrivi una velocità fra 25 e 400 %.');
+    if (Math.abs(speed - 100) < 0.0005) return;
+    if (((b - a) * 100 * doc.nch) / speed > 120e6) return say('Il risultato sarebbe troppo lungo: prova con una selezione più corta.');
+    const whole = b - a === total();
+    if (await process('Cambio il tempo…', 'stretch', { ratio: 100 / speed, rhythm: $('tMode').value === 'rhythm' }) && whole) {
+      undo.at(-1).grid = { bpm: grid.bpm, offset: grid.offset };
+      grid.bpm = Math.max(20, Math.min(400, to)); // la griglia segue il nuovo tempo
+      grid.offset = Math.round((grid.offset * 100) / speed);
+      refresh();
+    }
+  });
+}
+
+$('pSemi').replaceChildren(...Array.from({ length: 25 }, (_, i) => new Option(i === 12 ? '0' : i > 12 ? `+${i - 12}` : `−${12 - i}`, i - 12)));
+$('pSemi').value = '0';
+function askPitch() {
+  dialog('pdlg', () => { $('pTitle').textContent = `Tono · ${where()}`; }, () => {
+    const semitones = Number($('pSemi').value) + (number('pCents') || 0) / 100;
+    if (Math.abs(semitones) > 13) return say('Scrivi i centesimi fra −100 e 100.');
+    if (semitones) process('Cambio il tono…', 'pitch', { semitones, rhythm: $('pMode').value === 'rhythm' });
+  });
+}
+
+let hiss = null; // campione del rumore: { rate, ch }
+function noiseNote() {
+  const fits = hiss && hiss.rate === doc.rate && hiss.ch.length === doc.nch;
+  $('nLearn').disabled = !hasSel();
+  $('nOk').disabled = !fits;
+  $('nNote').textContent = fits ? `Memorizzato: ${(hiss.ch[0].length / hiss.rate).toFixed(2).replace('.', ',')} secondi di rumore.` : hasSel() ? '' : 'Adesso non c\'è nessuna selezione.';
+}
+$('nLearn').addEventListener('click', () => {
+  const [a, b] = sel;
+  if (b - a < doc.rate * 0.05) { $('nNote').textContent = 'Troppo corto: seleziona almeno un decimo di secondo.'; return; }
+  hiss = { rate: doc.rate, ch: render(doc.segs, doc.nch, a, Math.min(b, a + 5 * doc.rate)) };
+  noiseNote();
+});
+function askNoise() {
+  dialog('ndlg', noiseNote, () => process('Riduco il rumore…', 'denoise', { noise: chan < 0 ? hiss.ch : [hiss.ch[chan]], db: Number($('nDb').value) }));
+}
+
+// ---------- griglia e slice ----------
+
+$('bCalc').addEventListener('click', () => {
+  const bars = number('bBars'), [beats, unit] = $('bSign').value.split('/').map(Number);
+  if (!(bars > 0)) return;
+  $('bBpm').value = tidy((bars * beats * (4 / unit) * 60 * doc.rate) / (sel[1] - sel[0]));
+  $('bOn').value = '1';
+  $('bHere').checked = true;
+});
+function askGrid() {
+  dialog('bdlg', () => {
+    $('bOn').value = '1'; // chi apre questa finestra di solito vuole le battute
+    $('bBpm').value = tidy(grid.bpm);
+    $('bSign').value = `${grid.beats}/${grid.unit}`;
+    $('bSnap').value = grid.snap;
+    $('bHere').checked = false;
+    $('bHereText').textContent = hasSel() ? 'La battuta 1 comincia dove inizia la selezione' : 'La battuta 1 comincia al cursore';
+    $('bFind').style.display = hasSel() ? 'flex' : 'none';
+  }, () => {
+    const bpm = number('bBpm');
+    if (!(bpm >= 20 && bpm <= 400)) return say('Scrivi una velocità fra 20 e 400 BPM.');
+    const [beats, unit] = $('bSign').value.split('/').map(Number);
+    Object.assign(grid, { on: !!$('bOn').value, bpm, beats, unit, snap: $('bSnap').value });
+    if ($('bHere').checked) grid.offset = sel[0];
+    refresh();
+  });
+}
+
+function fillSlice() {
+  const how = $('sHow').value;
+  for (const [id, v] of [['sSensRow', 'onsets'], ['sGridRow', 'grid'], ['sPartsRow', 'equal']]) $(id).style.display = how === v ? '' : 'none';
+  $('sBpm').textContent = `a ${tidy(grid.bpm).replace('.', ',')} BPM`;
+}
+$('sHow').addEventListener('change', fillSlice);
+function askSlice() {
+  dialog('sdlg', () => { $('sTitle').textContent = `Slice · ${hasSel() ? 'selezione' : 'tutto il file'}`; fillSlice(); }, cutParts);
+}
+async function cutParts() {
+  const [a, b] = region(), how = $('sHow').value;
+  let cuts;
+  if (how === 'onsets') {
+    try { cuts = await work('Cerco i colpi…', 'onsets', render(doc.segs, doc.nch, a, b), { sensitivity: Number($('sSens').value) / 100 }); }
+    catch (e) { console.error(e); return say('Non ci sono riuscito: prova con una selezione più corta.'); }
+    if (!cuts) return say('Annullato.');
+    cuts = cuts.map((n) => a + n);
+  } else {
+    const step = how === 'equal' ? (b - a) / Number($('sParts').value) : gridLen($('sGrid').value);
+    const from = how === 'equal' ? a : grid.offset + Math.ceil((a - grid.offset) / step - 1e-9) * step;
+    if ((b - from) / step > 999) return say('Verrebbero più di mille parti: scegli una selezione più corta.');
+    cuts = [];
+    for (let k = 0; from + k * step < b - 1; k++) cuts.push(Math.round(from + k * step));
+  }
+  if (cuts.length > 999) return say('Verrebbero più di mille parti: abbassa la sensibilità.');
+  if (!cuts.length) return say('Non ho trovato colpi: alza la sensibilità.');
+  if (cuts[0] - a > doc.rate * 0.03) cuts.unshift(a); // il pezzo prima del primo colpo
+  else cuts[0] = a;
+  const marks = [...doc.marks.filter((m) => m.at < a || m.at > b), ...cuts.map((at, i) => ({ at, name: String(i + 1) }))];
+  if (b < total()) marks.push({ at: b, name: 'fine' });
+  const keep = [...view];
+  commit(doc.segs, [...sel], marks.sort((x, y) => x.at - y.at));
+  setView(...keep);
+  say(`${cuts.length} parti. Tocca due volte una parte per selezionarla; con Esporta puoi salvarle separate.`);
+}
+
+// In orizzontale i tasti dei canali stanno nella barra in alto, così gli strumenti restano su una riga.
+const wide = matchMedia('(min-width:1200px)');
+const arrange = () => (wide.matches ? $('export').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
+wide.addEventListener('change', arrange);
+arrange();
 
 // ---------- generatore ----------
 

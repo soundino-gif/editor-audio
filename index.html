@@ -65,6 +65,7 @@ dialog h2{font-size:17px}
 dialog label{display:flex;gap:10px;align-items:center}
 dialog input{font:inherit;width:100px;min-height:42px;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog canvas{width:100%;background:var(--bg);border-radius:8px}
+.note{color:var(--dim);font-size:13px;line-height:1.4}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .mk{color:#ffb03a}
 .tools{gap:3px}
@@ -81,7 +82,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div class="bar files">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <button id="export" data-need="doc">Esporta</button>
-  <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da SounDino</span></button>
+  <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da Dino Niero</span></button>
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
   <button id="zsel" data-need="sel">Zoom selezione</button>
@@ -109,6 +110,10 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="hipass" data-need="doc" title="Filtro passa-alto" aria-label="Filtro passa-alto"><svg viewBox="0 0 24 24"><path d="M3 19c5 0 6-13 10-13h8"/></svg><span>P.alto</span></button>
   <button class="tool" id="lopass" data-need="doc" title="Filtro passa-basso" aria-label="Filtro passa-basso"><svg viewBox="0 0 24 24"><path d="M3 6h8c4 0 5 13 10 13"/></svg><span>P.basso</span></button>
   <i></i>
+  <button class="tool" id="tempo" data-need="doc" title="Cambia tempo" aria-label="Cambia tempo senza cambiare tono"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg><span>Tempo</span></button>
+  <button class="tool" id="pitch" data-need="doc" title="Cambia tono" aria-label="Cambia tono senza cambiare durata"><svg viewBox="0 0 24 24"><circle cx="8" cy="18" r="3"/><path d="M11 18V4l6 3M19 11v9M16.500 13.500L19 11l2.500 2.500"/></svg><span>Tono</span></button>
+  <button class="tool" id="noise" data-need="doc" title="Riduci il rumore di fondo" aria-label="Riduci il rumore di fondo"><svg viewBox="0 0 24 24"><path d="M2 12l2-6 2 11 2-9 2 7 2-4h10"/></svg><span>Rumore</span></button>
+  <i></i>
   <button class="tool" id="fadeIn" data-need="doc" title="Fade in" aria-label="Fade in"><svg viewBox="0 0 24 24"><path d="M3 20L21 4v16z"/></svg><span>Fade in</span></button>
   <button class="tool" id="fadeOut" data-need="doc" title="Fade out" aria-label="Fade out"><svg viewBox="0 0 24 24"><path d="M3 4l18 16H3z"/></svg><span>Fade out</span></button>
   <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
@@ -125,7 +130,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <canvas id="ruler" aria-hidden="true"></canvas>
   <canvas id="wave"></canvas>
   <canvas id="meter" aria-label="Indicatore di livello"></canvas>
-  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da SounDino</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
+  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da Dino Niero</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
 </div>
 <canvas id="spec" hidden aria-label="Spettro"></canvas>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">◀</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">▶</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">◀</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">▶</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
@@ -139,6 +144,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <button id="rec" aria-label="Registra"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg></button>
   </div>
   <button id="loop" data-need="doc">Ciclo</button>
+  <button id="bpm" aria-label="Griglia in battute">♩ BPM</button>
+  <button id="slice" data-need="doc">Slice</button>
   <button id="mPrev" class="mk" aria-label="Marker precedente">◀⚑</button>
   <button id="mark" class="mk">⚑ Marker</button>
   <button id="mNext" class="mk" aria-label="Marker successivo">⚑▶</button>
@@ -182,6 +189,73 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></div>
   </form>
 </dialog>
+<dialog id="tdlg">
+  <form method="dialog">
+    <h2 id="tTitle"></h2>
+    <label>Da <input id="tFrom" type="number" step="any" min="1" inputmode="decimal"> a <input id="tTo" type="number" step="any" min="1" inputmode="decimal"> BPM</label>
+    <label>Velocità <input id="tSpeed" type="number" step="any" min="1" inputmode="decimal"> %</label>
+    <label>Tipo di suono <select id="tMode"><option value="music">Musica</option><option value="rhythm">Voce e percussioni</option></select></label>
+    <p id="tNote" class="note"></p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="pdlg">
+  <form method="dialog">
+    <h2 id="pTitle"></h2>
+    <label>Semitoni <select id="pSemi"></select></label>
+    <label>Centesimi <input id="pCents" type="number" step="1" min="-100" max="100" inputmode="text" value="0"></label>
+    <label>Tipo di suono <select id="pMode"><option value="music">Musica</option><option value="rhythm">Voce e percussioni</option></select></label>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="ndlg">
+  <form method="dialog">
+    <h2>Riduzione del rumore</h2>
+    <p class="note">1. Seleziona un pezzetto dove c'è solo il rumore di fondo e memorizzalo.</p>
+    <button type="button" id="nLearn">Memorizza il rumore</button>
+    <p id="nNote" class="note"></p>
+    <p class="note">2. Seleziona la parte da pulire, oppure niente per tutto il file, e applica.</p>
+    <label>Riduzione <select id="nDb"><option value="6">Leggera (6 dB)</option><option value="12" selected>Media (12 dB)</option><option value="20">Forte (20 dB)</option><option value="30">Massima (30 dB)</option></select></label>
+    <div class="row"><button value="cancel">Chiudi</button><button id="nOk" value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="bdlg">
+  <form method="dialog">
+    <h2>Battute e BPM</h2>
+    <label>Righello in <select id="bOn"><option value="">Secondi</option><option value="1">Battute</option></select></label>
+    <label>Velocità <input id="bBpm" type="number" step="any" min="20" max="400" inputmode="decimal"> BPM</label>
+    <label>Misura <select id="bSign"><option>4/4</option><option>3/4</option><option>2/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+    <label>Aggancia la selezione <select id="bSnap"><option value="0">No</option><option value="bar">Battuta</option><option value="1">1/4</option><option value="0.5">1/8</option><option value="0.25">1/16</option></select></label>
+    <label><input id="bHere" type="checkbox" style="width:24px;min-height:24px"> <span id="bHereText"></span></label>
+    <div id="bFind" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">La selezione dura <input id="bBars" type="number" min="1" step="1" value="1" inputmode="numeric" style="width:64px"> battute <button type="button" id="bCalc">Calcola BPM</button></div>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">OK</button></div>
+  </form>
+</dialog>
+<dialog id="sdlg">
+  <form method="dialog">
+    <h2 id="sTitle"></h2>
+    <label>Taglia <select id="sHow"><option value="onsets">A ogni colpo</option><option value="grid">Sulla griglia BPM</option><option value="equal">In parti uguali</option></select></label>
+    <label id="sSensRow">Sensibilità <input id="sSens" type="range" min="0" max="100" value="50" style="flex:1;padding:0"></label>
+    <label id="sGridRow">Ogni <select id="sGrid"><option value="bar">Battuta</option><option value="1">1/4</option><option value="0.5" selected>1/8</option><option value="0.25">1/16</option></select> <span id="sBpm"></span></label>
+    <label id="sPartsRow">Parti <select id="sParts"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></label>
+    <p class="note">L'audio non cambia: mette un marker a ogni taglio. Poi tocca due volte una parte per selezionarla.</p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Slice</button></div>
+  </form>
+</dialog>
+<dialog id="wdlg">
+  <form method="dialog">
+    <h2 id="wTitle"></h2>
+    <progress id="wBar" max="1" style="width:100%"></progress>
+    <div class="row"><button value="cancel">Annulla</button></div>
+  </form>
+</dialog>
+<dialog id="rdlg">
+  <form method="dialog">
+    <h2>Pronto</h2>
+    <p id="rNote" class="note"></p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Salva</button></div>
+  </form>
+</dialog>
 <dialog id="mdlg">
   <form method="dialog">
     <h2>Marker</h2>
@@ -192,7 +266,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <dialog id="adlg">
   <form method="dialog">
     <h2>SounDino Studio</h2>
-    <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da SounDino.</p>
+    <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da Dino Niero.</p>
     <p>soundino-gif.github.io/editor-audio</p>
     <p style="font-size:12px">Esportazione MP3: LAME (lamejs), licenza LGPL, lame.sourceforge.net</p>
     <div class="row"><button class="primary">Chiudi</button></div>
@@ -201,6 +275,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <dialog id="xdlg">
   <form method="dialog">
     <h2>Esporta</h2>
+    <label id="xWhatRow">Cosa <select id="xWhat"></select></label>
     <label>Formato <select id="xType"><option value="wav">WAV</option><option value="aif">AIF</option><option value="flac">FLAC</option><option value="mp3">MP3</option></select></label>
     <label>Qualità <select id="xDepth"></select></label>
     <p id="xNote" style="color:var(--dim);font-size:12px"></p>
@@ -1033,29 +1108,37 @@ function predict(x, i, order) {
 }
 
 // ZIP senza compressione: serve dove la pagina non può salvare direttamente l'audio.
-function zipStore(name, data) {
+function zipStore(files) { // files: [[nome, dati], ...]
   const table = Array.from({ length: 256 }, (_, i) => {
     let c = i;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     return c >>> 0;
   });
-  let crc = 0xffffffff;
-  for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
-  crc = (crc ^ 0xffffffff) >>> 0;
-  const file = new TextEncoder().encode(name);
-  const local = 30 + file.length, central = 46 + file.length;
-  const u8 = new Uint8Array(local + data.length + central + 22);
+  const list = files.map(([name, data]) => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
+    return { name: new TextEncoder().encode(name), data, crc: (crc ^ 0xffffffff) >>> 0 };
+  });
+  const central = list.reduce((n, f) => n + 46 + f.name.length, 0);
+  const u8 = new Uint8Array(list.reduce((n, f) => n + 30 + f.name.length + f.data.length, 0) + central + 22);
   const dv = new DataView(u8.buffer);
   const u16 = (o, v) => dv.setUint16(o, v, true), u32 = (o, v) => dv.setUint32(o, v, true);
-  const entry = (o) => { // campi comuni alle due intestazioni
-    u16(o, 20); u16(o + 2, 0x800); u16(o + 8, 0x21); u32(o + 10, crc);
-    u32(o + 14, data.length); u32(o + 18, data.length); u16(o + 22, file.length);
+  const entry = (o, f) => { // campi comuni alle due intestazioni
+    u16(o, 20); u16(o + 2, 0x800); u16(o + 8, 0x21); u32(o + 10, f.crc);
+    u32(o + 14, f.data.length); u32(o + 18, f.data.length); u16(o + 22, f.name.length);
   };
-  u32(0, 0x04034b50); entry(4); u8.set(file, 30); u8.set(data, local);
-  const cd = local + data.length;
-  u32(cd, 0x02014b50); u16(cd + 4, 20); entry(cd + 6); u8.set(file, cd + 46);
-  const end = cd + central;
-  u32(end, 0x06054b50); u16(end + 8, 1); u16(end + 10, 1); u32(end + 12, central); u32(end + 16, cd);
+  let o = 0;
+  for (const f of list) {
+    f.at = o;
+    u32(o, 0x04034b50); entry(o + 4, f); u8.set(f.name, o + 30); u8.set(f.data, o + 30 + f.name.length);
+    o += 30 + f.name.length + f.data.length;
+  }
+  const cd = o;
+  for (const f of list) {
+    u32(o, 0x02014b50); u16(o + 4, 20); entry(o + 6, f); u32(o + 42, f.at); u8.set(f.name, o + 46);
+    o += 46 + f.name.length;
+  }
+  u32(o, 0x06054b50); u16(o + 8, list.length); u16(o + 10, list.length); u32(o + 12, central); u32(o + 16, cd);
   return u8;
 }
 
@@ -1444,7 +1527,7 @@ function generate(type, { rate, n, freq = 1000, level = 1, random = Math.random 
 
 if (typeof module !== 'undefined') module.exports = { generate };
 </script>
-<script>
+<script id="fftcode">
 // Analizzatore di spettro (FFT con finestra di Hann).
 const fftTables = new Map();
 
@@ -1570,6 +1653,253 @@ const spectrum = {
 };
 
 if (typeof module !== 'undefined') module.exports = { fft, powers, fftSize, spectrum };
+</script>
+<script id="dspcode">
+// Elaborazioni lunghe, eseguite fuori dalla pagina (Web Worker): tempo, tono,
+// riduzione del rumore, ricerca degli attacchi. Usa fft() di spectrum.js.
+const hann = (n) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+const frameSize = (rate) => (rate > 100000 ? 4 : rate > 50000 ? 2 : 1);
+const pairs = (ch, fn) => { // due canali per volta
+  const out = [];
+  for (let c = 0; c < ch.length; c += 2) out.push(...fn(ch.slice(c, c + 2)));
+  return out;
+};
+
+// Legge un quadro centrato in c, con finestra; il secondo canale va nella parte immaginaria.
+function frame(ch, c, w, re, im) {
+  const N = w.length, x = ch[0], y = ch[1], n = x.length;
+  for (let i = 0, p = c - N / 2; i < N; i++, p++) {
+    const inside = p >= 0 && p < n;
+    re[i] = inside ? x[p] * w[i] : 0;
+    im[i] = inside && y ? y[p] * w[i] : 0;
+  }
+  fft(re, im);
+}
+
+// Antitrasforma e somma il quadro all'uscita.
+function overlap(out, weight, c, w, re, im) {
+  const N = w.length, m = weight.length;
+  fft(im, re);
+  for (let i = 0, p = c - N / 2; i < N; i++, p++) {
+    if (p < 0 || p >= m) continue;
+    out[0][p] += (re[i] * w[i]) / N;
+    if (out[1]) out[1][p] += (im[i] * w[i]) / N;
+    weight[p] += w[i] * w[i];
+  }
+}
+const finish = (out, weight) => { for (const x of out) for (let i = 0; i < x.length; i++) x[i] /= Math.max(1e-6, weight[i]); return out; };
+
+// Durata per ratio senza cambiare tono: phase vocoder con le fasi agganciate ai picchi.
+// La rotazione di fase è la stessa per i due canali, così l'immagine stereo non si sposta.
+function stretchMusic(all, ratio, rate, progress) {
+  const N = 4096 * frameSize(rate), H = N / 4, w = hann(N), n = all[0].length, m = Math.max(1, Math.round(n * ratio));
+  return pairs(all, (ch) => {
+    const out = ch.map(() => new Float32Array(m)), weight = new Float32Array(m), last = Math.ceil(m / H);
+    let ar = new Float64Array(N), ai = new Float64Array(N), pr = new Float64Array(N), pi = new Float64Array(N);
+    const br = new Float64Array(N), bi = new Float64Array(N), power = new Float64Array(N / 2 + 1);
+    const rr = new Float64Array(N / 2 + 1).fill(1), ri = new Float64Array(N / 2 + 1), nr = rr.slice(), ni = ri.slice();
+    for (let k = 0; k <= last; k++) {
+      const c = Math.round((k * H) / ratio);
+      frame(ch, c, w, ar, ai);
+      if (k) {
+        frame(ch, c - H, w, br, bi); // un passo prima: dà l'avanzamento di fase esatto
+        for (let i = 1; i < N / 2; i++) power[i] = ar[i] ** 2 + ai[i] ** 2 + ar[N - i] ** 2 + ai[N - i] ** 2;
+        const peaks = [];
+        for (let i = 2; i < N / 2 - 2; i++) if (power[i] > power[i - 1] && power[i] >= power[i + 1] && power[i] > power[i - 2] && power[i] >= power[i + 2]) peaks.push(i);
+        for (let q = 0, from = 1; q < peaks.length; q++) {
+          const p = peaks[q], to = q + 1 < peaks.length ? (p + peaks[q + 1]) >> 1 : N / 2 - 1, s = N - p;
+          let x = pr[p] * br[p] + pi[p] * bi[p] + pr[s] * br[s] + pi[s] * bi[s];
+          let y = pi[p] * br[p] - pr[p] * bi[p] - pi[s] * br[s] + pr[s] * bi[s];
+          const a = Math.hypot(x, y);
+          if (a > 1e-20) { x /= a; y /= a; } else { x = 1; y = 0; }
+          let u = rr[p] * x - ri[p] * y, v = rr[p] * y + ri[p] * x;
+          const size = Math.hypot(u, v);
+          u /= size; v /= size;
+          for (let i = from; i <= to; i++) { nr[i] = u; ni[i] = v; }
+          from = to + 1;
+        }
+        rr.set(nr); ri.set(ni);
+      }
+      pr.set(ar); pi.set(ai);
+      for (let i = 1; i < N / 2; i++) {
+        const u = rr[i], v = ri[i], s = N - i, x = ar[i], y = ar[s];
+        ar[i] = x * u - ai[i] * v; ai[i] = x * v + ai[i] * u;
+        ar[s] = y * u + ai[s] * v; ai[s] = ai[s] * u - y * v;
+      }
+      overlap(out, weight, k * H, w, ar, ai);
+      if (k % 20 === 0) progress?.(k / last);
+    }
+    return finish(out, weight);
+  });
+}
+
+// Durata per ratio ricucendo pezzetti simili (WSOLA): conserva gli attacchi di voce e percussioni.
+function stretchRhythm(ch, ratio, rate, progress) {
+  const n = ch[0].length, m = Math.max(1, Math.round(n * ratio));
+  const H = Math.round(rate * 0.02), S = Math.round(rate * 0.012), step = Math.max(1, Math.round(rate / 12000)), w = hann(2 * H);
+  const mono = new Float32Array(n);
+  // pesi diversi: due canali in controfase non si annullano
+  ch.forEach((x, c) => { for (let i = 0; i < n; i++) mono[i] += x[i] * 0.7 ** c; });
+  const at = (p) => (p >= 0 && p < n ? mono[p] : 0);
+  const out = ch.map(() => new Float32Array(m)), last = Math.ceil(m / H);
+  let before = 0;
+  for (let k = 0; k <= last; k++) {
+    let c = Math.round((k * H) / ratio);
+    if (k) {
+      const natural = before + H, target = c;
+      const score = (d) => {
+        let xy = 0, yy = 1e-9;
+        for (let i = -H; i < 0; i += step) { const y = at(target + d + i); xy += at(natural + i) * y; yy += y * y; }
+        return xy / Math.sqrt(yy);
+      };
+      let best = 0, top = score(0) + 1e-9;
+      const look = (d) => { const s = score(d); if (s > top) { top = s; best = d; } };
+      if (natural !== target) {
+        for (let d = -S; d <= S; d += step) look(d);
+        for (let d = best - step + 1, end = best + step; d < end; d++) look(d);
+      }
+      c += best;
+    }
+    for (let j = 0; j < ch.length; j++) {
+      for (let i = 0; i < 2 * H; i++) {
+        const p = c - H + i, q = k * H - H + i;
+        if (q >= 0 && q < m && p >= 0 && p < n) out[j][q] += ch[j][p] * w[i];
+      }
+    }
+    before = c;
+    if (k % 20 === 0) progress?.(k / last);
+  }
+  return out;
+}
+
+const stretch = (ch, { ratio, rhythm }, rate, progress) => (rhythm ? stretchRhythm : stretchMusic)(ch, ratio, rate, progress);
+
+// Rilegge l'audio a passo diverso (sinc con finestra), m campioni in uscita.
+function reread(ch, step, m) {
+  const cut = Math.min(1, 1 / step) * 0.97, W = Math.ceil(24 / cut), fine = 256, table = new Float32Array((W + 1) * fine + 2);
+  for (let i = 0; i < table.length; i++) {
+    const x = i / fine, a = Math.PI * x * cut;
+    table[i] = x >= W ? 0 : (i ? Math.sin(a) / a : 1) * cut * (0.42 + 0.5 * Math.cos((Math.PI * x) / W) + 0.08 * Math.cos((2 * Math.PI * x) / W));
+  }
+  return ch.map((x) => {
+    const out = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const p = i * step, from = Math.max(0, Math.ceil(p - W)), to = Math.min(x.length - 1, Math.floor(p + W));
+      let sum = 0;
+      for (let k = from; k <= to; k++) {
+        const d = Math.abs(p - k) * fine, j = d | 0;
+        sum += x[k] * (table[j] + (table[j + 1] - table[j]) * (d - j));
+      }
+      out[i] = sum;
+    }
+    return out;
+  });
+}
+
+// Tono in semitoni, stessa durata.
+function pitch(ch, { semitones, rhythm }, rate, progress) {
+  const p = 2 ** (semitones / 12);
+  return reread(stretch(ch, { ratio: p, rhythm }, rate, (v) => progress?.(v * 0.8)), p, ch[0].length);
+}
+
+// Riduzione del rumore: noise è un pezzo di solo rumore della stessa registrazione.
+function denoise(all, { noise, db }, rate, progress) {
+  const N = 2048 * frameSize(rate), H = N / 4, w = hann(N), n = all[0].length, floor = 10 ** (-db / 20);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const power = (i) => { const s = (N - i) % N; return re[i] ** 2 + im[i] ** 2 + re[s] ** 2 + im[s] ** 2; };
+  const profile = pairs(noise, (ch) => {
+    const sum = new Float64Array(N / 2 + 1);
+    let count = 0;
+    for (let c = Math.min(N / 2, ch[0].length >> 1); !count || c + N / 2 <= ch[0].length; c += H) {
+      frame(ch, c, w, re, im);
+      for (let i = 0; i <= N / 2; i++) sum[i] += power(i);
+      count++;
+    }
+    return [sum.map((v, i) => { // media con le righe vicine
+      let s = 0, k = 0;
+      for (let j = Math.max(0, i - 2); j <= Math.min(N / 2, i + 2); j++) { s += sum[j]; k++; }
+      return s / k / count + 1e-20;
+    })];
+  });
+  let pair = 0;
+  return pairs(all, (ch) => {
+    const mean = profile[pair++], out = ch.map(() => new Float32Array(n)), weight = new Float32Array(n), last = Math.ceil(n / H);
+    const clean = new Float64Array(N / 2 + 1), gain = new Float64Array(N / 2 + 1);
+    for (let k = 0; k <= last; k++) {
+      frame(ch, k * H, w, re, im);
+      for (let i = 0; i <= N / 2; i++) {
+        const snr = power(i) / (mean[i] * 1.5), prior = 0.96 * clean[i] + 0.04 * Math.max(0, snr - 1); // evita il rumore "musicale"
+        const g = prior / (1 + prior);
+        // un attacco forte passa subito, senza aspettare la media
+        gain[i] = Math.max(floor, g, snr > 12 ? 1 - 1 / snr : 0);
+        clean[i] = gain[i] ** 2 * snr;
+      }
+      for (let i = 0; i <= N / 2; i++) {
+        re[i] *= gain[i]; im[i] *= gain[i];
+        if (i && i < N / 2) { re[N - i] *= gain[i]; im[N - i] *= gain[i]; }
+      }
+      overlap(out, weight, k * H, w, re, im);
+      if (k % 20 === 0) progress?.(k / last);
+    }
+    return finish(out, weight);
+  });
+}
+
+// Attacchi dei suoni, per tagliare un loop. sensitivity da 0 a 1.
+function onsets(ch, { sensitivity }, rate) {
+  const n = ch[0].length, N = 1024 * frameSize(rate), H = N / 8, w = hann(N), frames = Math.floor(n / H) + 1;
+  const re = new Float64Array(N), im = new Float64Array(N), old = new Float64Array(N / 2), flux = new Float64Array(frames);
+  let loud = 0;
+  for (const x of ch) for (let i = 0; i < n; i++) loud = Math.max(loud, Math.abs(x[i]));
+  if (!loud) return [];
+  const scale = 200 / (N * loud);
+  for (let k = 0; k < frames; k++) {
+    frame(ch.slice(0, 2), k * H, w, re, im);
+    // per bande larghe mezza ottava, così una cassa conta quanto un piatto
+    for (let j = 0, i = 1; i < N / 2; j++) {
+      const end = Math.min(N / 2, Math.max(i + 1, Math.round(i * 1.41)));
+      let sum = 0;
+      for (; i < end; i++) sum += re[i] ** 2 + im[i] ** 2 + re[N - i] ** 2 + im[N - i] ** 2;
+      const v = Math.log1p(scale * Math.sqrt(sum));
+      flux[k] += Math.max(0, v - old[j]);
+      old[j] = v;
+    }
+  }
+  const top = flux.reduce((a, b) => Math.max(a, b), 0), least = top * 0.5 * 0.03 ** sensitivity, near = Math.round((0.05 * rate) / H), gap = 0.06 * rate;
+  const found = [];
+  for (let k = 0; k < frames; k++) {
+    let mean = 0, count = 0, best = true;
+    for (let j = Math.max(0, k - near); j <= Math.min(frames - 1, k + near); j++) {
+      mean += flux[j]; count++;
+      if (Math.abs(j - k) <= near / 2 && (flux[j] > flux[k] || (flux[j] === flux[k] && j < k))) best = false;
+    }
+    if (!best || flux[k] < least || flux[k] < 1.3 * (mean / count)) continue;
+    // punto preciso: dove l'ampiezza comincia a salire
+    const a = Math.max(0, k * H - N / 2), b = Math.min(n, k * H + N / 2);
+    let peak = 0;
+    for (let i = a; i < b; i++) for (const x of ch) peak = Math.max(peak, Math.abs(x[i]));
+    let before = 0;
+    for (let i = a; i < Math.min(b, a + N / 8); i++) for (const x of ch) before = Math.max(before, Math.abs(x[i]));
+    const level = Math.max(peak * 0.1, before + (peak - before) * 0.1);
+    let at = a;
+    while (at < b && !ch.some((x) => Math.abs(x[at]) >= level)) at++;
+    at = Math.max(0, at - Math.round(rate * 0.001));
+    if (!found.length || at - found.at(-1) >= gap) found.push(at);
+  }
+  return found;
+}
+
+const jobs = { stretch, pitch, denoise, onsets };
+if (typeof importScripts === 'function') {
+  onmessage = ({ data: { op, ch, args, rate } }) => {
+    const result = jobs[op](ch, args, rate, (progress) => postMessage({ progress }));
+    postMessage({ result }, op === 'onsets' ? [] : result.map((x) => x.buffer));
+  };
+}
+if (typeof module !== 'undefined') {
+  globalThis.fft ??= require('./spectrum.js').fft;
+  module.exports = jobs;
+}
 </script>
 <script>
 // Display da contatore digitale: cifre a sette segmenti, con i segmenti spenti appena visibili.
@@ -1746,8 +2076,21 @@ let dirty = false;       // modifiche non ancora esportate
 let takes = 0;
 let preferred = ['wav', '32f']; // formato proposto in Esporta
 
-let downloads = null;
-window.claude?.use?.('downloads').then((d) => { downloads = d; });
+// Griglia musicale: offset è il campione dove comincia la battuta 1.
+const grid = { on: false, bpm: 120, beats: 4, unit: 4, offset: 0, snap: '0' };
+const quarter = () => (60 / grid.bpm) * doc.rate;
+const beatLen = () => (quarter() * 4) / grid.unit;
+const gridLen = (v) => (v === 'bar' ? beatLen() * grid.beats : quarter() * Number(v));
+function snapped(n) {
+  if (!grid.on || !Number(grid.snap) && grid.snap !== 'bar') return n;
+  const g = gridLen(grid.snap);
+  return Math.max(0, Math.min(total(), Math.round(grid.offset + Math.round((n - grid.offset) / g) * g)));
+}
+function musical(n) { // battuta.movimento.tick (480 per movimento)
+  const t = Math.floor(((n - grid.offset) / beatLen()) * 480 + 1e-6), beat = Math.floor(t / 480), bar = Math.floor(beat / grid.beats);
+  const two = (v, k) => String(v).padStart(k, '0');
+  return `${bar < 0 ? String(bar + 1).padStart(3, ' ') : two(bar + 1, 3)}.${two(beat - bar * grid.beats + 1, 2)}.${two(t - beat * 480, 3)}`;
+}
 
 const total = () => (doc ? lengthOf(doc.segs) : 0);
 const say = (t = '') => { $('msg').textContent = t; };
@@ -1935,6 +2278,7 @@ function drawTimebar() {
     from = Math.max(0, live.frames - 10 * rate); to = from + 10 * rate;
   } else if (total()) ({ rate } = doc, [from, to] = view);
   else return;
+  if (grid.on && !live) return drawBars(g, w, h, d, true);
   const t0 = from / rate, span = (to - from) / rate, least = (span * 95 * d) / w;
   let step = [15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find((s) => s >= least) ?? 14400, parts = step === 15 ? 3 : 6;
   if (least <= 10) {
@@ -1956,6 +2300,30 @@ function drawTimebar() {
   }
 }
 
+// Battute e movimenti: numeri sul righello, linee sottili sulla forma d'onda.
+function drawBars(g, w, h, d, ruler) {
+  const beat = beatLen(), px = (beat / (view[1] - view[0])) * w, bar = grid.beats;
+  let step = 1; // in movimenti: si diradano quando sono troppo fitti
+  if (px < 12 * d) for (step = bar; step * px < 12 * d; ) step *= 2;
+  else if (ruler && px > 90 * d) step = 0.25;
+  let labels = px > 60 * d ? 1 : bar;
+  while (labels * px < 34 * d) labels *= 2;
+  g.font = `${11 * d}px system-ui`;
+  g.textBaseline = 'middle';
+  for (let i = Math.ceil((view[0] - grid.offset) / beat / step - 1e-9); ; i++) {
+    const k = i * step, x = ((grid.offset + k * beat - view[0]) / (view[1] - view[0])) * w;
+    if (x > w) break;
+    const first = k % bar === 0, whole = Number.isInteger(k);
+    if (!ruler) { g.fillStyle = first ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.12)'; g.fillRect(x, 0, d, h); continue; }
+    g.fillStyle = first ? '#ffcc4d' : whole ? '#8d95a3' : '#4a5262';
+    g.fillRect(x, first ? h * 0.3 : whole ? h * 0.55 : h * 0.75, d, h);
+    if (k % labels) continue;
+    const n = Math.floor(k / bar);
+    g.fillStyle = first ? '#ffe2a0' : '#8d95a3';
+    g.fillText(first ? String(n + 1) : `${n + 1}.${k - n * bar + 1}`, x + 4 * d, h * 0.42);
+  }
+}
+
 function clock(seconds) {
   const ms = Math.floor(seconds * 1000 + 1e-6), two = (v) => String(v).padStart(2, '0');
   return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${String(ms % 1000).padStart(3, '0')}`;
@@ -1966,7 +2334,7 @@ function drawClock() {
   const short = (n) => (doc && !input ? clock(n / doc.rate).slice(3) : '--:--.---');
   const source = input ? { rate: input.rate, nch: input.nch, info: '32 bit float' } : doc;
   drawDisplay(g, w, h, d, {
-    time: clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
+    time: grid.on && doc && !input ? musical(position()) : clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
     rate: source ? String(source.rate / 1000).replace('.', ',') : '--',
     bits: source?.info.match(/^\d+/)?.[0] ?? '--',
     float: !!source?.info.includes('float'),
@@ -2065,6 +2433,7 @@ function draw() {
   cached('wave', g, w, h, view[0], view[1], (pg) => {
     for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
   });
+  if (grid.on) drawBars(g, w, h, d, false);
   if (hasSel()) {
     g.fillStyle = 'rgba(90,150,255,.28)';
     g.fillRect(xOf(sel[0], w), chan === 1 ? h / 2 : 0, Math.max(1, xOf(sel[1], w) - xOf(sel[0], w)), chan < 0 ? h : h / 2);
@@ -2110,6 +2479,10 @@ function refresh() {
   $('empty').style.display = doc || recording ? 'none' : '';
   $('chans').hidden = !doc || doc.nch !== 2;
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
+  $('bpm').disabled = !doc || !!recording;
+  $('bpm').textContent = grid.on ? `♩ ${Number(grid.bpm.toFixed(2)).toString().replace('.', ',')}` : '♩ BPM';
+  $('bpm').classList.toggle('on', grid.on);
+  if (chan >= 0) $('tempo').disabled = true; // la durata deve restare uguale nei due canali
   if (chan >= 0) $('trim').disabled = true; // accorcerebbe anche l'altro canale
   if (doc) {
     $('info').textContent = doc.name;
@@ -2135,7 +2508,17 @@ const zoom = (f) => {
 // ---------- tocco ----------
 
 const fingers = new Map();
-let drag = null, pinch = null;
+let drag = null, pinch = null, tap = { t: 0, x: 0 };
+
+// Doppio tocco: seleziona la parte fra due marker; se sta suonando, suona quella.
+function pickPart(n) {
+  const edges = [0, ...doc.marks.map((m) => m.at), total()];
+  const wasPlaying = !!playing;
+  stop();
+  sel = [edges.findLast((v) => v <= n), edges.find((v) => v > n) ?? total()];
+  if (wasPlaying) play();
+  refresh();
+}
 
 const sampleAt = (x) => {
   const r = wave.getBoundingClientRect();
@@ -2155,7 +2538,7 @@ wave.addEventListener('pointerdown', (e) => {
   fingers.set(e.pointerId, e.clientX);
   if (fingers.size === 2) { if (drag) sel = drag.before; drag = null; startPinch(); refresh(); return; }
   if (fingers.size > 2) return;
-  const s = sampleAt(e.clientX), r = wave.getBoundingClientRect();
+  const s = snapped(sampleAt(e.clientX)), r = wave.getBoundingClientRect();
   const near = (n) => Math.abs(xOf(n, r.width) - (e.clientX - r.left)) < 22;
   // vicino a un bordo della selezione lo si sposta, altrimenti se ne crea una nuova
   const anchor = hasSel() && near(sel[0]) ? sel[1] : hasSel() && near(sel[1]) ? sel[0] : null;
@@ -2178,7 +2561,7 @@ wave.addEventListener('pointermove', (e) => {
   } else if (drag) {
     if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
     if (!drag.moved) return;
-    const s = sampleAt(e.clientX);
+    const s = snapped(sampleAt(e.clientX));
     sel = [Math.min(s, drag.anchor), Math.max(s, drag.anchor)];
     refresh();
   }
@@ -2187,7 +2570,12 @@ wave.addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) {
   wave.addEventListener(type, (e) => {
     fingers.delete(e.pointerId);
-    if (type === 'pointerup' && drag && !drag.moved) seek(sel[0]);
+    if (type === 'pointerup' && drag && !drag.moved) {
+      const twice = e.timeStamp - tap.t < 400 && Math.abs(e.clientX - tap.x) < 30;
+      tap = { t: twice ? 0 : e.timeStamp, x: e.clientX };
+      if (twice && doc.marks.length) pickPart(sampleAt(e.clientX));
+      else seek(sel[0]);
+    }
     if (!fingers.size) { drag = null; pinch = null; }
   });
 }
@@ -2431,6 +2819,7 @@ function load(audio, name, info) {
   sel = [0, 0]; view = [0, len]; undo = []; redo = []; paused = null; dirty = false;
   meter.reset(doc.nch);
   chan = -1;
+  grid.offset = 0;
 }
 
 async function open(file) {
@@ -2480,6 +2869,11 @@ function fillQuality(value) {
 }
 
 function askExport() {
+  const what = [['file', 'Tutto il file']];
+  if (hasSel()) what.push(['sel', 'Solo la selezione']);
+  if (doc.marks.length) what.push(['parts', `Le ${parts().length} parti fra i marker, separate`]);
+  $('xWhat').replaceChildren(...what.map(([v, label]) => new Option(label, v)));
+  $('xWhatRow').style.display = what.length > 1 ? '' : 'none';
   $('xType').value = preferred[0];
   fillQuality(preferred[1]);
   $('xdlg').returnValue = '';
@@ -2506,47 +2900,70 @@ async function resample(audio, rate) {
   return { rate, ch: Array.from({ length: nch }, (_, c) => out.getChannelData(c)) };
 }
 
+// Le parti fra un marker e l'altro (quelle sotto i 5 ms si saltano).
+function parts() {
+  const edges = [...new Set([0, ...doc.marks.map((m) => m.at), total()])];
+  return edges.slice(1).map((b, i) => [edges[i], b]).filter(([a, b]) => b - a > doc.rate * 0.005);
+}
+
 async function save() {
-  say('Preparo il file…');
-  await new Promise((r) => setTimeout(r, 30));
+  const [type, depth] = preferred, what = $('xWhat').value || 'file';
+  const pieces = what === 'sel' ? [[...sel]] : what === 'parts' ? parts() : [[0, total()]];
+  const base = doc.name.replace(/\.[^.]*$/, ''), files = [];
   try {
-    const [type, depth] = preferred;
-    const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch) };
-    const bytes = type === 'mp3'
-      ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
-      : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), doc.marks)
-      : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
-    const filename = `${doc.name.replace(/\.[^.]*$/, '')}-modificato.${type}`;
-    if (downloads) {
-      // la pagina ospitata non può salvare file audio di questi tipi, ma ZIP sì
-      const zip = `${filename}.zip`;
-      await downloads.save({ filename: zip, data: new Blob([zipStore(filename, bytes)]) });
-      say(`Salvato ${zip}. In File, toccalo per estrarre ${filename}.`);
-    } else {
-      const file = new File([bytes], filename);
-      const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-      if (installed && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file] });
-          dirty = false;
-          return say(`Fatto: ${filename}`);
-        } catch (e) {
-          if (e.name === 'AbortError') return say('Salvataggio annullato.');
-        }
-      }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([bytes]));
-      a.download = filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      say(`Esportazione richiesta: ${filename}`);
+    for (const [i, [a, b]] of pieces.entries()) {
+      say(pieces.length > 1 ? `Preparo ${i + 1} di ${pieces.length}…` : 'Preparo il file…');
+      await new Promise((r) => setTimeout(r, 30));
+      const audio = { rate: doc.rate, ch: render(doc.segs, doc.nch, a, b) };
+      const marks = what === 'parts' ? [] : doc.marks.filter((m) => m.at >= a && m.at <= b).map((m) => ({ ...m, at: m.at - a }));
+      const bytes = type === 'mp3' ? encodeMp3(await resample(audio, mp3Rate(doc.rate)), Number(depth), lamejs)
+        : type === 'wav' ? wavWithMarks(encodeWav(audio, depth), marks)
+        : { aif: encodeAiff, flac: encodeFlac }[type](audio, depth);
+      const suffix = what === 'parts' ? String(i + 1).padStart(2, '0') : what === 'sel' ? 'selezione' : 'modificato';
+      files.push([`${base}-${suffix}.${type}`, bytes]);
     }
-    dirty = false;
+    await deliver(files, what === 'file');
   } catch (e) {
     console.error(e);
-    say(`Esportazione non riuscita: ${e.code === 'declined' ? 'salvataggio annullato' : e.message || e.code}`);
+    say(`Esportazione non riuscita: ${e.message || e.name}`);
   }
 }
+
+let ready = null; // file pronti che aspettano un tocco per la condivisione
+async function deliver(files, whole) {
+  const done = files.length > 1 ? `${files.length} file` : files[0][0];
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const list = files.map(([name, bytes]) => new File([bytes], name));
+  if (installed && navigator.canShare?.({ files: list })) {
+    try {
+      await navigator.share({ files: list });
+      if (whole) dirty = false;
+      return say(`Fatto: ${done}`);
+    } catch (e) {
+      if (e.name === 'AbortError') return say('Salvataggio annullato.');
+      if (e.name === 'NotAllowedError' && !ready) { // la preparazione è durata troppo: serve un altro tocco
+        ready = [files, whole];
+        $('rNote').textContent = done;
+        $('rdlg').returnValue = '';
+        $('rdlg').showModal();
+        return say();
+      }
+    }
+  }
+  const [name, bytes] = files.length > 1 ? [`${doc.name.replace(/\.[^.]*$/, '')}-parti.zip`, zipStore(files)] : files[0];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  if (whole) dirty = false;
+  say(`Esportazione richiesta: ${name}`);
+}
+$('rdlg').addEventListener('close', async () => {
+  const args = ready;
+  if ($('rdlg').returnValue === 'ok') await deliver(...args);
+  ready = null;
+});
 
 // ---------- comandi ----------
 
@@ -2572,8 +2989,10 @@ function history(from, to) {
   stop();
   dirty = true;
   const wasAll = view[0] === 0 && view[1] >= total();
-  to.push({ segs: doc.segs, sel, marks: doc.marks });
-  ({ segs: doc.segs, sel, marks: doc.marks } = from.pop());
+  const step = from.pop(), { bpm, offset } = grid;
+  to.push({ segs: doc.segs, sel, marks: doc.marks, grid: step.grid && { bpm, offset } });
+  ({ segs: doc.segs, sel, marks: doc.marks } = step);
+  Object.assign(grid, step.grid); // solo per i cambi di tempo
   if (wasAll) setView(0, total());
   else setView(view[0], view[1]);
   refresh();
@@ -2728,6 +3147,11 @@ const actions = {
   invert: () => apply('invert'),
   swap: () => apply('swap'),
   generate: askGenerate,
+  tempo: askTempo,
+  pitch: askPitch,
+  noise: askNoise,
+  bpm: askGrid,
+  slice: askSlice,
   brand: () => $('adlg').showModal(),
   spectrum: () => {
     $('spec').hidden = !$('spec').hidden;
@@ -2819,6 +3243,186 @@ function movePoint(e) {
 }
 $('dGraph').addEventListener('pointermove', (e) => { if (e.buttons && $('dCurve').value === 'custom') movePoint(e); });
 $('dRemove').addEventListener('click', () => { custom[pending].splice(grabbed, 1); grabbed = -1; drawCurve(); });
+
+// ---------- lavori lunghi, in un Worker ----------
+
+// Restituisce il risultato, oppure null se annullato.
+function work(title, op, ch, args) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([$('fftcode').textContent, $('dspcode').textContent], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    const end = (fn, value) => {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      $('wdlg').onclose = null;
+      $('wdlg').close();
+      fn(value);
+    };
+    worker.onmessage = ({ data }) => { if (data.result) end(resolve, data.result); else $('wBar').value = data.progress; };
+    worker.onerror = (e) => { e.preventDefault(); end(reject, new Error(e.message || 'errore nel calcolo')); };
+    $('wdlg').onclose = () => end(resolve, null);
+    $('wTitle').textContent = title;
+    $('wBar').value = 0;
+    $('wdlg').showModal();
+    worker.postMessage({ op, ch, args, rate: doc.rate }, op === 'onsets' ? [] : ch.map((x) => x.buffer));
+  });
+}
+
+const region = () => (hasSel() ? [...sel] : [0, total()]);
+const where = () => `${hasSel() ? 'selezione' : 'tutto il file'}${chan < 0 ? '' : ` · canale ${'LR'[chan]}`}`;
+const number = (id) => parseFloat($(id).value.replace(',', '.'));
+function dialog(id, fill, done) { // apre la finestra; done solo se confermata
+  fill?.();
+  $(id).returnValue = '';
+  $(id).onclose = () => { if ($(id).returnValue === 'ok') done(); };
+  $(id).showModal();
+}
+
+async function process(title, op, args) {
+  const [a, b] = region();
+  stop();
+  try {
+    const data = render(doc.segs, doc.nch, a, b);
+    const result = await work(title, op, chan < 0 ? data : [data[chan]], args);
+    if (!result) { say('Annullato.'); return false; }
+    if (chan < 0) data.splice(0, data.length, ...result);
+    else data[chan] = result[0];
+    const n = data[0].length, ratio = n / (b - a);
+    const marks = doc.marks.map((m) => (m.at <= a ? m : { ...m, at: m.at >= b ? m.at + n - (b - a) : Math.round(a + (m.at - a) * ratio) }));
+    commit(splice(doc.segs, a, b, [{ buf: makeBuf(data), start: 0, len: n }]), hasSel() ? [a, a + n] : [0, 0], marks);
+    return true;
+  } catch (e) {
+    console.error(e);
+    say('Non ci sono riuscito, forse manca memoria: prova con una selezione più corta.');
+    return false;
+  }
+}
+
+function tempoNote() {
+  const speed = number('tSpeed'), [a, b] = region();
+  $('tNote').textContent = speed > 0 ? `Durata: da ${time(b - a)} a ${time(((b - a) * 100) / speed)}. Il tono non cambia.` : '';
+}
+const tidy = (v) => String(Number(v.toFixed(3)));
+$('tSpeed').addEventListener('input', () => { if (number('tSpeed') > 0) $('tTo').value = tidy((number('tFrom') * number('tSpeed')) / 100); tempoNote(); });
+for (const id of ['tFrom', 'tTo']) $(id).addEventListener('input', () => { if (number('tFrom') > 0 && number('tTo') > 0) $('tSpeed').value = tidy((number('tTo') / number('tFrom')) * 100); tempoNote(); });
+
+function askTempo() {
+  dialog('tdlg', () => {
+    $('tTitle').textContent = `Tempo · ${where()}`;
+    $('tFrom').value = $('tTo').value = tidy(grid.bpm);
+    $('tSpeed').value = 100;
+    tempoNote();
+  }, async () => {
+    const speed = number('tSpeed'), to = number('tTo'), [a, b] = region();
+    if (!(speed >= 25 && speed <= 400)) return say('Scrivi una velocità fra 25 e 400 %.');
+    if (Math.abs(speed - 100) < 0.0005) return;
+    if (((b - a) * 100 * doc.nch) / speed > 120e6) return say('Il risultato sarebbe troppo lungo: prova con una selezione più corta.');
+    const whole = b - a === total();
+    if (await process('Cambio il tempo…', 'stretch', { ratio: 100 / speed, rhythm: $('tMode').value === 'rhythm' }) && whole) {
+      undo.at(-1).grid = { bpm: grid.bpm, offset: grid.offset };
+      grid.bpm = Math.max(20, Math.min(400, to)); // la griglia segue il nuovo tempo
+      grid.offset = Math.round((grid.offset * 100) / speed);
+      refresh();
+    }
+  });
+}
+
+$('pSemi').replaceChildren(...Array.from({ length: 25 }, (_, i) => new Option(i === 12 ? '0' : i > 12 ? `+${i - 12}` : `−${12 - i}`, i - 12)));
+$('pSemi').value = '0';
+function askPitch() {
+  dialog('pdlg', () => { $('pTitle').textContent = `Tono · ${where()}`; }, () => {
+    const semitones = Number($('pSemi').value) + (number('pCents') || 0) / 100;
+    if (Math.abs(semitones) > 13) return say('Scrivi i centesimi fra −100 e 100.');
+    if (semitones) process('Cambio il tono…', 'pitch', { semitones, rhythm: $('pMode').value === 'rhythm' });
+  });
+}
+
+let hiss = null; // campione del rumore: { rate, ch }
+function noiseNote() {
+  const fits = hiss && hiss.rate === doc.rate && hiss.ch.length === doc.nch;
+  $('nLearn').disabled = !hasSel();
+  $('nOk').disabled = !fits;
+  $('nNote').textContent = fits ? `Memorizzato: ${(hiss.ch[0].length / hiss.rate).toFixed(2).replace('.', ',')} secondi di rumore.` : hasSel() ? '' : 'Adesso non c\'è nessuna selezione.';
+}
+$('nLearn').addEventListener('click', () => {
+  const [a, b] = sel;
+  if (b - a < doc.rate * 0.05) { $('nNote').textContent = 'Troppo corto: seleziona almeno un decimo di secondo.'; return; }
+  hiss = { rate: doc.rate, ch: render(doc.segs, doc.nch, a, Math.min(b, a + 5 * doc.rate)) };
+  noiseNote();
+});
+function askNoise() {
+  dialog('ndlg', noiseNote, () => process('Riduco il rumore…', 'denoise', { noise: chan < 0 ? hiss.ch : [hiss.ch[chan]], db: Number($('nDb').value) }));
+}
+
+// ---------- griglia e slice ----------
+
+$('bCalc').addEventListener('click', () => {
+  const bars = number('bBars'), [beats, unit] = $('bSign').value.split('/').map(Number);
+  if (!(bars > 0)) return;
+  $('bBpm').value = tidy((bars * beats * (4 / unit) * 60 * doc.rate) / (sel[1] - sel[0]));
+  $('bOn').value = '1';
+  $('bHere').checked = true;
+});
+function askGrid() {
+  dialog('bdlg', () => {
+    $('bOn').value = '1'; // chi apre questa finestra di solito vuole le battute
+    $('bBpm').value = tidy(grid.bpm);
+    $('bSign').value = `${grid.beats}/${grid.unit}`;
+    $('bSnap').value = grid.snap;
+    $('bHere').checked = false;
+    $('bHereText').textContent = hasSel() ? 'La battuta 1 comincia dove inizia la selezione' : 'La battuta 1 comincia al cursore';
+    $('bFind').style.display = hasSel() ? 'flex' : 'none';
+  }, () => {
+    const bpm = number('bBpm');
+    if (!(bpm >= 20 && bpm <= 400)) return say('Scrivi una velocità fra 20 e 400 BPM.');
+    const [beats, unit] = $('bSign').value.split('/').map(Number);
+    Object.assign(grid, { on: !!$('bOn').value, bpm, beats, unit, snap: $('bSnap').value });
+    if ($('bHere').checked) grid.offset = sel[0];
+    refresh();
+  });
+}
+
+function fillSlice() {
+  const how = $('sHow').value;
+  for (const [id, v] of [['sSensRow', 'onsets'], ['sGridRow', 'grid'], ['sPartsRow', 'equal']]) $(id).style.display = how === v ? '' : 'none';
+  $('sBpm').textContent = `a ${tidy(grid.bpm).replace('.', ',')} BPM`;
+}
+$('sHow').addEventListener('change', fillSlice);
+function askSlice() {
+  dialog('sdlg', () => { $('sTitle').textContent = `Slice · ${hasSel() ? 'selezione' : 'tutto il file'}`; fillSlice(); }, cutParts);
+}
+async function cutParts() {
+  const [a, b] = region(), how = $('sHow').value;
+  let cuts;
+  if (how === 'onsets') {
+    try { cuts = await work('Cerco i colpi…', 'onsets', render(doc.segs, doc.nch, a, b), { sensitivity: Number($('sSens').value) / 100 }); }
+    catch (e) { console.error(e); return say('Non ci sono riuscito: prova con una selezione più corta.'); }
+    if (!cuts) return say('Annullato.');
+    cuts = cuts.map((n) => a + n);
+  } else {
+    const step = how === 'equal' ? (b - a) / Number($('sParts').value) : gridLen($('sGrid').value);
+    const from = how === 'equal' ? a : grid.offset + Math.ceil((a - grid.offset) / step - 1e-9) * step;
+    if ((b - from) / step > 999) return say('Verrebbero più di mille parti: scegli una selezione più corta.');
+    cuts = [];
+    for (let k = 0; from + k * step < b - 1; k++) cuts.push(Math.round(from + k * step));
+  }
+  if (cuts.length > 999) return say('Verrebbero più di mille parti: abbassa la sensibilità.');
+  if (!cuts.length) return say('Non ho trovato colpi: alza la sensibilità.');
+  if (cuts[0] - a > doc.rate * 0.03) cuts.unshift(a); // il pezzo prima del primo colpo
+  else cuts[0] = a;
+  const marks = [...doc.marks.filter((m) => m.at < a || m.at > b), ...cuts.map((at, i) => ({ at, name: String(i + 1) }))];
+  if (b < total()) marks.push({ at: b, name: 'fine' });
+  const keep = [...view];
+  commit(doc.segs, [...sel], marks.sort((x, y) => x.at - y.at));
+  setView(...keep);
+  say(`${cuts.length} parti. Tocca due volte una parte per selezionarla; con Esporta puoi salvarle separate.`);
+}
+
+// In orizzontale i tasti dei canali stanno nella barra in alto, così gli strumenti restano su una riga.
+const wide = matchMedia('(min-width:1200px)');
+const arrange = () => (wide.matches ? $('export').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
+wide.addEventListener('change', arrange);
+arrange();
 
 // ---------- generatore ----------
 

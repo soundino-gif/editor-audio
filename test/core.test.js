@@ -107,8 +107,8 @@ test('curve di fade e ZIP', () => {
     assert.ok(Math.abs(f(0)) < 1e-12 && Math.abs(f(1) - 1) < 1e-12);
   }
   const z = path.join(dir, 'a.zip'), data = Uint8Array.from({ length: 5000 }, (_, i) => i % 251);
-  fs.writeFileSync(z, core.zipStore('prova è.flac', data));
-  const got = execFileSync('python3', ['-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;sys.stdout.buffer.write(z.read("prova è.flac"))', z]);
+  fs.writeFileSync(z, core.zipStore([['primo.wav', data.slice(0, 77)], ['prova è.flac', data], ['terzo.wav', new Uint8Array(3)]]));
+  const got = execFileSync('python3', ['-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None and len(z.namelist())==3;sys.stdout.buffer.write(z.read("prova è.flac"))', z]);
   assert.deepStrictEqual(new Uint8Array(got), data);
 });
 
@@ -215,4 +215,57 @@ test('scambio canali e curva a punti', () => {
   const x = [new Float32Array(1001).fill(1)];
   core.effects.envelope(x, points);
   assert.ok(x[0][0] === 0 && Math.abs(x[0][200] - 0.7) < 1e-6 && x[0][1000] === 1);
+});
+
+const dsp = require('../src/dsp.js');
+const strongest = (x, rate) => {
+  const p = powers([x.subarray(x.length / 4 | 0, (x.length / 4 | 0) + 8192)], 8192), k = p.indexOf(Math.max(...p));
+  return [(k * rate) / 8192, dB(p[k])];
+};
+
+test('tempo: durata, tono e stereo', () => {
+  const rate = 48000, n = 96000, L = generate('sine', { rate, n, freq: 440, level: 0.5 });
+  for (const rhythm of [false, true]) {
+    const same = dsp.stretch([L], { ratio: 1, rhythm }, rate)[0];
+    for (let i = 0; i < n; i += 7) assert.ok(Math.abs(same[i] - L[i]) < 1e-4, `identico ${rhythm} ${i}`);
+    for (const ratio of [0.6, 1.37, 2]) {
+      const [a, b] = dsp.stretch([L, L.map((v) => -v)], { ratio, rhythm }, rate);
+      assert.strictEqual(a.length, Math.round(n * ratio));
+      const [f, level] = strongest(a, rate);
+      assert.ok(Math.abs(f - 440) < 6 && Math.abs(level + 6) < 1.6, `${rhythm} ${ratio}: ${f} ${level}`);
+      for (let i = 0; i < a.length; i += 11) assert.ok(Math.abs(a[i] + b[i]) < 1e-5);
+    }
+  }
+});
+
+test('tono: semitoni a durata uguale', () => {
+  const rate = 48000, n = 96000, x = generate('sine', { rate, n, freq: 440, level: 0.5 });
+  for (const rhythm of [false, true]) for (const semitones of [12, -5, 3]) {
+    const [y] = dsp.pitch([x], { semitones, rhythm }, rate);
+    const [f, level] = strongest(y, rate);
+    assert.strictEqual(y.length, n);
+    assert.ok(Math.abs(f - 440 * 2 ** (semitones / 12)) < 6 && Math.abs(level + 6) < 1.6, `${rhythm} ${semitones}: ${f} ${level}`);
+  }
+});
+
+test('riduzione del rumore: toglie il fondo e lascia il suono', () => {
+  const rate = 48000, n = 144000, x = generate('white', { rate, n, level: 0.02 }), tone = generate('sine', { rate, n: 72000, freq: 1000, level: 0.5 });
+  for (let i = 0; i < 72000; i++) x[72000 + i] += tone[i];
+  const [y] = dsp.denoise([x], { noise: [x.slice(0, 48000)], db: 20 }, rate);
+  const rms = (v, a, b) => { let s = 0; for (let i = a; i < b; i++) s += v[i] ** 2; return Math.sqrt(s / (b - a)); };
+  const cut = 20 * Math.log10(rms(y, 10000, 60000) / rms(x, 10000, 60000));
+  assert.ok(cut < -15, `fondo ${cut} dB`);
+  let error = 0;
+  for (let i = 20000; i < 60000; i++) error += (y[72000 + i] - tone[i]) ** 2;
+  assert.ok(20 * Math.log10(Math.sqrt(error / 40000) / 0.354) < -35, 'suono alterato');
+});
+
+test('attacchi: trova i colpi al posto giusto', () => {
+  for (const rate of [44100, 192000]) {
+    const at = [0.02, 0.5, 0.75, 1.25, 1.5].map((t) => Math.round(t * rate)), x = new Float32Array(2 * rate);
+    at.forEach((p, k) => { for (let i = 0; i < 0.2 * rate; i++) x[p + i] += (0.9 - 0.12 * k) * Math.exp(-i / (0.04 * rate)) * (k % 2 ? 2 * Math.random() - 1 : Math.sin((2 * Math.PI * 90 * i) / rate + 1)); });
+    const got = dsp.onsets([x], { sensitivity: 0.6 }, rate);
+    assert.strictEqual(got.length, at.length, `${rate}: ${got.map((g) => g / rate)}`);
+    got.forEach((g, k) => assert.ok(Math.abs(g - at[k]) < 0.004 * rate, `${g / rate}`));
+  }
 });

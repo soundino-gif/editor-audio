@@ -17,16 +17,16 @@ let preferred = ['wav', '32f']; // formato proposto in Esporta
 
 // Griglia musicale: offset è il campione dove comincia la battuta 1.
 const grid = { on: false, bpm: 120, beats: 4, unit: 4, offset: 0, snap: '0' };
-const quarter = () => (60 / grid.bpm) * doc.rate;
-const beatLen = () => (quarter() * 4) / grid.unit;
+const quarter = (rate = doc.rate) => (60 / grid.bpm) * rate;
+const beatLen = (rate) => (quarter(rate) * 4) / grid.unit;
 const gridLen = (v) => (v === 'bar' ? beatLen() * grid.beats : quarter() * Number(v));
 function snapped(n) {
   if (!grid.on || !Number(grid.snap) && grid.snap !== 'bar') return n;
   const g = gridLen(grid.snap);
   return Math.max(0, Math.min(total(), Math.round(grid.offset + Math.round((n - grid.offset) / g) * g)));
 }
-function musical(n) { // battuta.movimento.tick (480 per movimento)
-  const t = Math.floor(((n - grid.offset) / beatLen()) * 480 + 1e-6), beat = Math.floor(t / 480), bar = Math.floor(beat / grid.beats);
+function musical(n, rate) { // battuta.movimento.tick (480 per movimento)
+  const t = Math.floor(((n - grid.offset) / beatLen(rate)) * 480 + 1e-6), beat = Math.floor(t / 480), bar = Math.floor(beat / grid.beats);
   const two = (v, k) => String(v).padStart(k, '0');
   return `${bar < 0 ? String(bar + 1).padStart(3, ' ') : two(bar + 1, 3)}.${two(beat - bar * grid.beats + 1, 2)}.${two(t - beat * 480, 3)}`;
 }
@@ -68,8 +68,35 @@ function blend(stops, steps) {
 const WAVE = {
   peak: '#3db4e6',
   edge: [[1, 0.35], [0.9, 0.55], [0.8, 1]], // altezza e opacità delle punte
-  body: blend([[1, '#43c4c4'], [0.8, '#5ccf9a'], [0.55, '#cfd27c'], [0.35, '#dea36f'], [0.1, '#cf6f7e']], 12),
+  body: [],
 };
+const PALETTES = { // picchi, poi dal bordo al centro
+  arcobaleno: ['#3db4e6', '#43c4c4', '#5ccf9a', '#cfd27c', '#dea36f', '#cf6f7e'],
+  verde: ['#2f8f5b', '#38a868', '#4cc07a', '#74d68f', '#a3e8a8', '#d2f7c9'],
+  blu: ['#2f63b8', '#3a78d6', '#4d91ec', '#74adf5', '#a2cafa', '#d3e6ff'],
+  ambra: ['#a8671f', '#c27c2a', '#dd9638', '#eeb258', '#f7cd86', '#ffe9c2'],
+  grigio: ['#5d6675', '#727c8c', '#8a94a4', '#a5aebb', '#c1c8d2', '#e2e6ec'],
+};
+
+// Preferenze, ricordate sul dispositivo.
+const prefs = { input: '', inputName: '', wave: 'arcobaleno', lcd: 'acqua', back: 'scuro', names: true, clock: 'time' };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('impostazioni'))); } catch {}
+function applyPrefs() {
+  const [peak, ...body] = PALETTES[prefs.wave] ?? PALETTES.arcobaleno;
+  WAVE.peak = peak;
+  WAVE.body = blend([1, 0.8, 0.55, 0.35, 0.1].map((p, i) => [p, body[i]]), 12);
+  document.documentElement.style.setProperty('--bg', prefs.back === 'nero' ? '#000' : '#111318');
+  document.documentElement.style.setProperty('--format', (LCD[prefs.lcd] ?? LCD.acqua)[2]);
+  document.body.classList.toggle('noNames', !prefs.names);
+  document.body.classList.toggle('bars', prefs.clock === 'both');
+}
+function setPref(key, value) {
+  prefs[key] = value;
+  try { localStorage.setItem('impostazioni', JSON.stringify(prefs)); } catch {}
+  applyPrefs();
+  draw();
+}
+applyPrefs();
 
 function drawWave(g, w, top, h, c, a, b) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
@@ -275,9 +302,14 @@ function drawClock() {
   const bits = source?.info.match(/^\d+/)?.[0];
   $('lRate').textContent = source ? `${String(source.rate / 1000).replace('.', ',')} kHz` : '';
   $('lBits').textContent = bits ? `${bits} bit${source.info.includes('float') ? ' float' : ''}` : '';
+  $('lCh').textContent = source ? (source.nch === 1 ? 'MONO' : source.nch === 2 ? 'STEREO' : `${source.nch} CANALI`) : '';
+  const rate = live ? live.rate : doc && !input ? doc.rate : 0;
+  const now = live ? live.frames : rate ? position() : 0;
+  const bars = prefs.clock !== 'time' && (rate ? musical(now, rate) : '001.01.000');
   drawDisplay(g, w, h, d, {
-    time: grid.on && doc && !input ? musical(position()) : clock(live ? live.frames / live.rate : doc && !input ? position() / doc.rate : 0),
-    nch: source?.nch,
+    color: prefs.lcd,
+    time: prefs.clock === 'bars' ? bars : clock(rate ? now / rate : 0),
+    bars: prefs.clock === 'both' && bars,
     length: live ? clock(live.frames / live.rate).slice(3) : short(total()),
     selection: short(sel[1] - sel[0]),
   });
@@ -351,10 +383,10 @@ const pictures = {};
 function cached(name, g, w, h, a, b, paint) {
   let p = pictures[name];
   if (!p) p = pictures[name] = { cv: document.createElement('canvas') };
-  if (p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
+  if (p.colors !== prefs.wave || p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
     p.cv.width = w; p.cv.height = h; // cambiando misura si cancella anche
     paint(p.cv.getContext('2d'));
-    Object.assign(p, { segs: doc.segs, a, b });
+    Object.assign(p, { segs: doc.segs, a, b, colors: prefs.wave });
   }
   if (w && h) g.drawImage(p.cv, 0, 0);
 }
@@ -407,6 +439,7 @@ function refresh() {
   $('open').classList.toggle('off', !!recording);
   $('play').disabled = !need.doc || !!playing || !!input;
   $('generate').disabled = !!input || opening;
+  $('settings').disabled = !!recording || opening;
   $('mon').classList.toggle('on', !!input);
   $('mon').disabled = !!recording || opening;
   $('pause').disabled = !playing && !(recording && live);
@@ -731,7 +764,7 @@ async function openInput(rate = total() ? doc.rate : Number($('recRate').value) 
   refresh();
   try {
     meter.reset();
-    input = await startRecorder((data, rate, capturing) => {
+    const onData = (data, rate, capturing) => {
       meter.feed(data, rate);
       if (capturing) {
         if (live) { liveFeed(punch ? toChannels(data, live.ch.length) : data); drawSoon(); }
@@ -740,7 +773,14 @@ async function openInput(rate = total() ? doc.rate : Number($('recRate').value) 
       }
       if (!live) drawSoon();
       listen(data, rate);
-    }, rate);
+      inputLevel(data);
+    };
+    const id = await chosenInput();
+    try { input = await startRecorder(onData, rate, id); }
+    catch (e) {
+      if (!id || e.name === 'NotAllowedError') throw e;
+      input = await startRecorder(onData, rate); // scheda staccata: si usa l'ingresso dell'iPad
+    }
   } catch (e) {
     console.error(e);
     say(e.name === 'NotAllowedError' ? 'Permesso per il microfono negato.' : `Non riesco ad aprire l'ingresso: ${e.message || e.name}`);
@@ -750,10 +790,98 @@ async function openInput(rate = total() ? doc.rate : Number($('recRate').value) 
   return input;
 }
 
+// ---------- impostazioni ----------
+
+async function inputs() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput' && x.label && !['default', 'communications'].includes(x.deviceId)); }
+  catch { return []; }
+}
+// L'identificativo può cambiare da una volta all'altra: allora vale il nome.
+async function chosenInput() {
+  if (!prefs.inputName) return undefined;
+  const list = await inputs();
+  return (list.find((x) => x.deviceId === prefs.input) ?? list.find((x) => x.label === prefs.inputName))?.deviceId ?? (list.length ? undefined : prefs.input);
+}
+
+let levelAt = 0, levelPeak = 0;
+function inputLevel(data) {
+  if (!$('cfgDlg').open) return;
+  for (const x of data) for (const v of x) levelPeak = Math.max(levelPeak, Math.abs(v));
+  if (performance.now() - levelAt < 60) return;
+  levelAt = performance.now();
+  $('cfgLevel').value = Math.max(0, 1 + (20 * Math.log10(levelPeak || 1e-9)) / 60);
+  levelPeak = 0;
+}
+
+async function listInputs() {
+  const list = await inputs();
+  const id = await chosenInput();
+  $('cfgInput').replaceChildren(new Option("Automatico (decide l'iPad)", ''), ...list.map((x) => new Option(x.label, x.deviceId)));
+  if (prefs.inputName && !id) $('cfgInput').append(new Option(`${prefs.inputName} (non collegata)`, 'gone'));
+  $('cfgInput').value = prefs.inputName ? id ?? 'gone' : '';
+  if (!$('cfgInput').value && prefs.inputName) { $('cfgInput').append(new Option(prefs.inputName, prefs.input)); $('cfgInput').value = prefs.input; }
+  $('cfgTry').textContent = input ? 'Chiudi la prova' : 'Prova ingresso';
+  $('cfgNote').textContent = input ? `In uso: ${inputInfo(input)}.` : list.length ? 'Tocca Prova ingresso e controlla che la barra si muova.' : 'Tocca Prova ingresso: la prima volta serve il permesso, poi qui compaiono la scheda e i microfoni.';
+  $('cfgLevel').value = 0;
+}
+
+let trying = false; // ingresso aperto solo per la prova
+async function tryInput() {
+  if (opening) return;
+  if (input) { trying = false; await closeInput(); }
+  else {
+    trying = true;
+    if (!await openInput()) { trying = false; await listInputs(); $('cfgNote').textContent = $('msg').textContent; return; }
+    say();
+  }
+  refresh();
+  await listInputs();
+}
+
+function settings() {
+  trying = false;
+  $('cfgWave').value = prefs.wave;
+  $('cfgLcd').value = prefs.lcd;
+  $('cfgBack').value = prefs.back;
+  $('cfgNames').checked = prefs.names;
+  $('cfgClock').value = prefs.clock;
+  $('cfgBpm').value = tidy(grid.bpm);
+  $('cfgSign').innerHTML = $('bSign').innerHTML;
+  $('cfgSign').value = `${grid.beats}/${grid.unit}`;
+  $('cfgBars').hidden = prefs.clock === 'time';
+  $('cfgDlg').showModal();
+  listInputs();
+}
+$('cfgInput').addEventListener('change', async () => {
+  const o = $('cfgInput').selectedOptions[0];
+  if (o.value === 'gone') return;
+  prefs.inputName = o.value ? o.textContent : '';
+  setPref('input', o.value);
+  if (input) { await closeInput(); await openInput(); say(); refresh(); } // si passa subito al nuovo
+  await listInputs();
+  if (input && o.value && input.label && input.label !== prefs.inputName) $('cfgNote').textContent = `L'iPad continua a usare «${input.label}». Prova a scegliere l'ingresso dal Centro di Controllo dell'iPad.`;
+});
+$('cfgTry').addEventListener('click', tryInput);
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if ($('cfgDlg').open && !opening) listInputs(); });
+$('cfgDlg').addEventListener('close', async () => {
+  if (trying && input && !recording) { await closeInput(); say(); }
+  trying = false;
+  refresh();
+});
+for (const [id, key] of [['cfgWave', 'wave'], ['cfgLcd', 'lcd'], ['cfgBack', 'back']]) $(id).addEventListener('change', () => setPref(key, $(id).value));
+$('cfgNames').addEventListener('change', () => setPref('names', $('cfgNames').checked));
+$('cfgClock').addEventListener('change', () => { setPref('clock', $('cfgClock').value); $('cfgBars').hidden = prefs.clock === 'time'; });
+$('cfgBpm').addEventListener('change', () => {
+  const bpm = number('cfgBpm');
+  if (bpm >= 20 && bpm <= 400) grid.bpm = bpm; else $('cfgBpm').value = tidy(grid.bpm);
+  refresh();
+});
+$('cfgSign').addEventListener('change', () => { [grid.beats, grid.unit] = $('cfgSign').value.split('/').map(Number); refresh(); });
+
 function inputInfo(r) {
   const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
     : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
-  return `${r.rate} Hz (${device}), ${r.nch === 1 ? 'mono' : 'stereo'}`;
+  return `${r.label ? `${r.label}, ` : ''}${r.rate} Hz (${device}), ${r.nch === 1 ? 'mono' : 'stereo'}`;
 }
 
 async function closeInput() {
@@ -1309,6 +1437,7 @@ const actions = {
   toEnd: () => goTo(total()),
   export: askExport,
   fresh: newFile,
+  settings,
   mark: addMark,
   mPrev: () => jump(-1),
   mNext: () => jump(1),

@@ -36,12 +36,26 @@ button.on,.primary{background:linear-gradient(#6aa5ff,#4a86ee);border-color:#6aa
 .grow{flex:1}
 header .bar{padding:6px 8px}
 header .files{padding-top:18px} /* la sfumatura di iPadOS sotto ora e wifi arriva fin qui */
-.files{flex-wrap:nowrap;gap:6px}
+.files{display:grid;grid-template-columns:1fr auto 1fr;gap:6px}
+.side{display:flex;gap:6px;align-items:center}
+.right{justify-content:flex-end}
 .files button,.files .btn{white-space:nowrap;padding:0 12px}
-#lcd{width:248px;height:58px;flex:none;border-radius:9px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 8px #000,0 0 0 1px #3a4250}
+#lcd{width:314px;height:67px;flex:none;border-radius:9px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 8px #000,0 0 0 1px #3a4250}
 #clock{width:100%;height:100%}
 #lcd{position:relative}
-#lFormat{position:absolute;left:162px;top:6px;font-size:12px;line-height:13px;font-weight:600;color:#ffce73;white-space:nowrap}
+.bars #lcd{width:384px}
+#lFormat{position:absolute;right:12px;top:6px;text-align:right;font-size:12.5px;line-height:13.5px;font-weight:600;color:var(--format);white-space:nowrap}
+#lCh{position:absolute;right:0;top:36px}
+.bars #lCh{top:0;right:84px}
+.noNames .tool span{display:none}
+.noNames .tool{height:38px}
+.noNames #chans .tool{height:38px}
+#cfgDlg{width:min(460px,94vw);max-height:92vh;overflow:auto}
+#cfgDlg label{justify-content:space-between}
+#cfgDlg select{flex:0 1 250px;min-width:0}
+#cfgBars[hidden]{display:none}
+#cfgBars{display:flex;gap:16px}
+#cfgLevel{flex:1;height:12px;accent-color:#2bff88}
 #info{text-align:center;font-size:16px;font-weight:600;color:#fff;background:#14171d;border-top:1px solid var(--line);padding:4px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 #brand{flex:none;padding:0 4px 0 10px;flex-direction:column;gap:1px;background:none;border:0;box-shadow:none;overflow:hidden}
 #brand b,#empty h1{background:linear-gradient(90deg,#5df5df,#3db4e6 55%,#8f9dff);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -53,7 +67,8 @@ header .files{padding-top:18px} /* la sfumatura di iPadOS sotto ora e wifi arriv
 #spec{width:100%;height:210px;background:#14171d;border-top:1px solid var(--line)}
 #spec[hidden]{display:none}
 #dlg.wide{width:min(620px,94vw)}
-@media(max-width:760px){.files{flex-wrap:wrap}}
+@media(max-width:1100px){.files button,.files .btn{padding:0 9px}}
+@media(max-width:900px){.files{display:flex;flex-wrap:wrap}}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
 #ruler{position:absolute;left:0;top:0;width:46px;height:100%;background:#181b22;border-right:2px solid #4a5262}
@@ -90,15 +105,18 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <body>
 <header>
 <div class="bar files">
+  <span class="side">
   <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
   <button id="fresh" data-need="doc">Nuovo</button>
   <button id="export" data-need="doc">Esporta</button>
-  <span class="grow"></span>
+  </span>
+  <div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas><div id="lFormat"><div id="lRate"></div><div id="lBits"></div><div id="lCh"></div></div></div>
+  <span class="side right">
   <button id="zin" data-need="doc">Zoom +</button>
   <button id="zout" data-need="doc">Zoom −</button>
-  <button id="zsel" data-need="sel">Zoom selezione</button>
+  <button id="zsel" data-need="sel">Zoom sel.</button>
   <button id="zall" data-need="doc">Tutto</button>
-  <div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas><div id="lFormat"><div id="lRate"></div><div id="lBits"></div></div></div>
+  </span>
 </div>
 <div class="bar tools">
   <span id="chans" hidden><button class="tool" data-ch="-1">L+R</button><button class="tool" data-ch="0">L</button><button class="tool" data-ch="1">R</button></span>
@@ -132,6 +150,8 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <i></i>
   <button class="tool" id="generate" title="Generatore" aria-label="Generatore di forme d'onda e rumori"><svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s4 8 6 0M18 6v12M21 9v6"/></svg><span>Genera</span></button>
   <button class="tool" id="spectrum" title="Analizzatore di spettro" aria-label="Analizzatore di spettro"><svg viewBox="0 0 24 24"><path d="M4 20V10M8 20V5M12 20V9M16 20v-7M20 20v-4"/></svg><span>Spettro</span></button>
+  <i></i>
+  <button class="tool" id="settings" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg><span>Opzioni</span></button>
 </div>
 </header>
 <div id="info">Nessun file aperto</div>
@@ -284,6 +304,23 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <h2>Marker</h2>
     <label>Nome <input id="mName" type="text" maxlength="30" style="width:100%"></label>
     <div class="row"><button value="delete" style="margin-right:auto">Elimina</button><button value="cancel">Annulla</button><button value="ok" class="primary">Salva</button></div>
+  </form>
+</dialog>
+<dialog id="cfgDlg">
+  <form method="dialog">
+    <h2>Impostazioni</h2>
+    <label>Ingresso <select id="cfgInput"></select></label>
+    <div style="display:flex;gap:12px;align-items:center"><button type="button" id="cfgTry">Prova ingresso</button><progress id="cfgLevel" max="1" value="0" aria-label="Livello dell'ingresso"></progress></div>
+    <p id="cfgNote" class="note"></p>
+    <h2>Display</h2>
+    <label>Orologio <select id="cfgClock"><option value="time">Tempo</option><option value="both">Tempo e battute</option><option value="bars">Battute</option></select></label>
+    <div id="cfgBars"><label>BPM <input id="cfgBpm" type="number" step="any" min="20" max="400" inputmode="decimal" style="width:84px"></label><label>Misura <select id="cfgSign"></select></label></div>
+    <label>Colore cifre <select id="cfgLcd"><option value="acqua">Verde acqua</option><option value="ambra">Ambra</option><option value="rosso">Rosso</option><option value="blu">Blu</option><option value="bianco">Bianco</option></select></label>
+    <h2>Aspetto</h2>
+    <label>Colori dell'onda <select id="cfgWave"><option value="arcobaleno">Arcobaleno</option><option value="verde">Verde</option><option value="blu">Blu</option><option value="ambra">Ambra</option><option value="grigio">Grigio</option></select></label>
+    <label>Sfondo <select id="cfgBack"><option value="scuro">Grigio scuro</option><option value="nero">Nero</option></select></label>
+    <label>Nomi sotto i tasti <input id="cfgNames" type="checkbox" style="width:24px;min-height:24px"></label>
+    <div class="row"><button class="primary">Chiudi</button></div>
   </form>
 </dialog>
 <dialog id="adlg">

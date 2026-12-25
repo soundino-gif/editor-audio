@@ -29,11 +29,11 @@ class Recorder extends AudioWorkletProcessor {
 }
 registerProcessor('recorder', Recorder);`;
 
-async function startRecorder(onData, wanted) {
+async function startRecorder(onData, wanted, deviceId) {
   if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
   // niente elaborazioni "da telefonata" sul segnale
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, ...(deviceId && { deviceId: { exact: deviceId } }) },
   });
   let ac;
   try {
@@ -61,6 +61,7 @@ async function startRecorder(onData, wanted) {
       rate: ac.sampleRate,
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
+      label: track.label,
       start() { capturing = true; },
       hold(on) { capturing = !on; }, // pausa: l'ingresso resta aperto
       async stop() {

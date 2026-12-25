@@ -1,8 +1,9 @@
 // Display da contatore digitale: cifre a sette segmenti, con i segmenti spenti appena visibili.
 const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
 
-// Scrive il testo e restituisce la x finale. h = altezza della cifra; misura soltanto se color è nullo.
-function segments(g, text, x, y, h, color) {
+// Scrive il testo e restituisce la x finale. h = altezza della cifra; air = spazio in più
+// attorno a due punti e punto; misura soltanto se color è nullo.
+function segments(g, text, x, y, h, color, air = 0) {
   const w = h * 0.52, t = h * 0.115, k = t * 0.18, m = h / 2;
   const bar = (x1, y1, x2, y2) => { // segmento con le punte
     const horizontal = y1 === y2, s = t / 2;
@@ -21,8 +22,9 @@ function segments(g, text, x, y, h, color) {
   for (const c of text) {
     const dots = c === ':' ? [h * 0.3, h * 0.7] : c === '.' ? [h] : null;
     if (dots) {
+      at += air / 2;
       if (color) for (const v of dots) g.fillRect(at - t * 0.1, v - t / 2, t, t);
-      at += t * 2.1;
+      at += t * 2.1 + air / 2;
       continue;
     }
     if (color) {
@@ -40,21 +42,22 @@ function segments(g, text, x, y, h, color) {
   return x + at;
 }
 
-// info: { time, nch, length, selection }; time, length e selection sono testi
+const LCD = { // colore delle cifre, delle scritte piccole e del formato
+  acqua: ['#5df5df', '#9fd6cf', '#ffce73'], ambra: ['#ffc045', '#d9b67c', '#fff0cf'], rosso: ['#ff6156', '#dd9b95', '#ffd9b0'],
+  blu: ['#74bdff', '#a3c0de', '#ffce73'], bianco: ['#f2f5fa', '#a9b1be', '#ffce73'],
+};
+
+// info: { time, bars, length, selection, color }: testi; bars, se c'è, sono le battute
 function drawDisplay(g, w, h, d, info) {
-  const main = '#5df5df', soft = '#ffc45a', pad = 11 * d;
-  const label = (text, x, y, on = true) => {
-    g.font = `600 ${9 * d}px system-ui`;
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = on ? '#8fc9c2' : '#2a3a3c';
-    g.fillText(text, x, y);
-    return x + g.measureText(text).width;
-  };
-  const small = 11 * d, y1 = 8 * d, big = h - small - 24 * d, y3 = h - small - 7 * d;
-  segments(g, info.time, pad, y1, big, main);
-  // sotto: selezione, durata, canali
-  const x = segments(g, info.selection, label('SEL', pad, h - 7 * d) + 5 * d, y3, small, main);
-  segments(g, info.length, label('DUR', x + 9 * d, h - 7 * d) + 5 * d, y3, small, main);
-  label('STEREO', w - pad - 36 * d, h - 7 * d, info.nch === 2);
-  if (info.nch === 1) { g.clearRect(w - pad - 37 * d, y3, 48 * d, h - y3); label('MONO', w - pad - 36 * d, h - 7 * d); }
+  const [main, soft] = LCD[info.color] ?? LCD.acqua, pad = 12 * d;
+  const small = 13 * d, y1 = 8 * d, big = 24 * d, y3 = h - small - 8 * d;
+  segments(g, info.time, pad, y1, big, main, big * 0.2);
+  g.font = `600 ${10.5 * d}px system-ui`;
+  g.textBaseline = 'alphabetic';
+  let x = pad;
+  for (const [name, text] of [['SEL', info.selection], ['DUR', info.length], ...(info.bars ? [['BATT', info.bars]] : [])]) {
+    g.fillStyle = soft;
+    g.fillText(name, x, y3 + small);
+    x = segments(g, text, x + g.measureText(name).width + 6 * d, y3, small, main, small * 0.14) + 12 * d;
+  }
 }

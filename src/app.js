@@ -409,7 +409,10 @@ function refresh() {
   $('generate').disabled = !!input || opening;
   $('mon').classList.toggle('on', !!input);
   $('mon').disabled = !!recording || opening;
-  $('pause').disabled = !playing;
+  $('pause').disabled = !playing && !(recording && live);
+  $('pause').classList.toggle('on', resting);
+  $('rec').classList.toggle('wait', resting);
+  stayAwake();
   $('stop').disabled = !playing && !paused && !input;
   $('rec').classList.toggle('on', !!recording);
   $('mark').disabled = !(live || (total() && !recording));
@@ -619,6 +622,7 @@ function seek(pos) {
 }
 
 function pause() {
+  if (recording) return restRecording();
   if (!playing) return;
   const p = { a: playing.a, b: playing.b, pos: Math.floor(position()) };
   halt();
@@ -681,6 +685,35 @@ document.addEventListener('visibilitychange', () => {
 // ---------- registrazione ----------
 
 let opening = false, frames = 0;
+let resting = false; // registrazione in pausa
+
+function restRecording() {
+  if (!live || recording !== input) return;
+  resting = !resting;
+  recording.hold(resting);
+  say(resting ? `Registrazione in pausa a ${clock(live.frames / live.rate).slice(3)}. Tocca pausa o rec per proseguire, stop per finire.` : '● Registro. Tocca stop per finire.');
+  refresh();
+}
+
+// Lo schermo non si spegne da solo mentre si ascolta, si registra o si calcola:
+// se si spegnesse, iPadOS fermerebbe tutto.
+let awake = null, asking = false, warned = false;
+async function stayAwake() {
+  const want = document.visibilityState === 'visible' && !!(playing || input || opening || recording || $('wdlg').open);
+  if (!want) { awake?.release().catch(() => {}); awake = null; return; }
+  if (awake || asking || !navigator.wakeLock) return;
+  asking = true;
+  try {
+    const lock = awake = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', () => { if (awake === lock) { awake = null; setTimeout(stayAwake, 1000); } });
+  } catch (e) {
+    console.warn('schermo', e);
+    if (recording && !warned) { warned = true; say("● Registro. Attenzione: l'iPad non mi lascia tenere acceso lo schermo, toccalo ogni tanto."); }
+  }
+  asking = false;
+  if (awake && !(playing || input || opening || recording || $('wdlg').open)) stayAwake();
+}
+setInterval(stayAwake, 5000); // riprova, se l'iPad ha detto di no
 
 // A 192 kHz arrivano cento pacchetti al secondo: si ridisegna al massimo venticinque volte.
 let soon = 0;
@@ -766,6 +799,7 @@ function liveBefore(at) {
 }
 
 async function record() {
+  if (resting) return restRecording();
   if (recording) return finishRecording();
   if (opening || busy) return;
   const at = total() ? Math.min(total(), Math.floor(position())) : -1;
@@ -781,6 +815,7 @@ async function record() {
   punch = at >= 0 ? { at, chan } : null;
   live = { rate: r.rate, frames: Math.max(0, at), ch: punch ? liveBefore(at) : Array.from({ length: r.nch }, () => []), marks: [] };
   recording = r;
+  warned = false;
   frames = Math.max(0, at);
   meter.reset(r.nch);
   r.start();
@@ -792,6 +827,7 @@ async function finishRecording() {
   if (!input || recording !== input) return;
   const r = input;
   recording = {};
+  resting = false;
   const ch = await closeInput();
   const marks = live?.marks ?? [], p = punch, n = ch[0].length;
   live = null;
@@ -1423,6 +1459,7 @@ function work(title, op, ch, args) {
     $('wTitle').textContent = title;
     $('wBar').value = 0;
     $('wdlg').showModal();
+    stayAwake();
     worker.postMessage({ op, ch, args, rate: doc.rate }, op === 'onsets' ? [] : ch.map((x) => x.buffer));
   });
 }

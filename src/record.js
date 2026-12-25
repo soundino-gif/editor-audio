@@ -62,6 +62,7 @@ async function startRecorder(onData, wanted) {
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
       start() { capturing = true; },
+      hold(on) { capturing = !on; }, // pausa: l'ingresso resta aperto
       async stop() {
         await new Promise((r) => { done = r; node.port.postMessage('stop'); setTimeout(r, 500); });
         stream.getTracks().forEach((t) => t.stop());

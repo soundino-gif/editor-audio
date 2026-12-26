@@ -79,7 +79,7 @@ const PALETTES = { // picchi, poi dal bordo al centro
 };
 
 // Preferenze, ricordate sul dispositivo.
-const prefs = { input: '', inputName: '', wave: 'arcobaleno', lcd: 'acqua', back: 'scuro', names: true, clock: 'time' };
+const prefs = { input: '', inputName: '', wave: 'arcobaleno', lcd: 'acqua', back: 'scuro', names: true, clock: 'time', newCh: 2, newRate: 48000, newBits: '24', newFrom: 'mix' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('impostazioni'))); } catch {}
 function applyPrefs() {
   const [peak, ...body] = PALETTES[prefs.wave] ?? PALETTES.arcobaleno;
@@ -98,7 +98,8 @@ function setPref(key, value) {
 }
 applyPrefs();
 
-function drawWave(g, w, top, h, c, a, b) {
+let vz = 1; // ingrandimento verticale
+function drawWave(g, w, top, h, c, a, b, k = 1) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
@@ -108,7 +109,7 @@ function drawWave(g, w, top, h, c, a, b) {
     g.strokeStyle = WAVE.peak;
     g.lineWidth = 1.5;
     for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
-      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
+      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v * k)) * amp;
       g.beginPath(); g.moveTo(x(n), mid); g.lineTo(x(n), y); g.stroke();
       g.beginPath(); g.arc(x(n), y, r, 0, 7); g.fill();
     }
@@ -118,7 +119,7 @@ function drawWave(g, w, top, h, c, a, b) {
     const from = Math.floor(a + x * per), to = Math.max(from + 1, Math.floor(a + (x + 1) * per));
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
-    paintColumn(g, x, mid, amp, lo, hi, rmsRange(doc.segs, c, from, to));
+    paintColumn(g, x, mid, amp, lo * k, hi * k, rmsRange(doc.segs, c, from, to) * k);
     if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
   }
 }
@@ -160,7 +161,7 @@ function liveFeed(data) {
 }
 
 // disegna le voci [a, b) del riassunto lungo w pixel
-function liveLane(g, list, w, top, h, a, b) {
+function liveLane(g, list, w, top, h, a, b, zoom = 1) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w, count = list.length / 3;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
@@ -173,14 +174,14 @@ function liveLane(g, list, w, top, h, a, b) {
       hi = Math.max(hi, list[3 * k + 1]);
       sum += list[3 * k + 2] ** 2;
     }
-    paintColumn(g, x, mid, amp, lo, hi, Math.sqrt(sum / (to - from)));
+    paintColumn(g, x, mid, amp, lo * zoom, hi * zoom, Math.sqrt(sum / (to - from)) * zoom);
   }
 }
 
 function drawLive(g, w, h, d, og, ow, oh) {
   const nch = live.ch.length, count = live.ch[0].length / 3;
   const span = (10 * live.rate) / 256, start = Math.max(0, count - span);
-  live.ch.forEach((list, c) => liveLane(g, list, w, (h / nch) * c, h / nch, start, start + span));
+  live.ch.forEach((list, c) => liveLane(g, list, w, (h / nch) * c, h / nch, start, start + span, vz));
   for (const m of live.marks) flag(g, ((m.at / 256 - start) / span) * w, h, d, m.name);
   g.fillStyle = '#ff3b30';
   g.fillRect(Math.min(w - 2 * d, ((count - start) / span) * w), 0, 2 * d, h);
@@ -213,9 +214,13 @@ function drawRuler() {
   for (let c = 0; c < nch; c++) {
     const mid = lane * c + lane / 2, amp = lane / 2 - 2;
     g.font = `${10 * d}px system-ui`;
-    for (const v of [0, -3, -6, -12, -24]) {
-      for (const sign of v === -24 || lane < 220 * d && v === -3 ? [] : [1, -1]) {
-        const y = mid - sign * 10 ** (v / 20) * amp;
+    let last = amp + 99 * d;
+    for (const v of vz === 1 ? [0, -3, -6, -12, -24] : [0, -3, -6, -9, -12, -18, -24, -30, -36, -42, -48]) {
+      const far = 10 ** (v / 20) * amp * vz; // distanza dal centro
+      if (vz > 1 && (far > amp || far < 13 * d || last - far < 15 * d)) continue;
+      last = far;
+      for (const sign of vz === 1 && (v === -24 || lane < 220 * d && v === -3) ? [] : [1, -1]) {
+        const y = mid - sign * far;
         g.fillStyle = '#8d95a3';
         g.fillText(String(v), w - 9 * d, Math.max(lane * c + 7 * d, Math.min(lane * (c + 1) - 7 * d, y)));
         g.fillStyle = '#4a5262';
@@ -383,10 +388,11 @@ const pictures = {};
 function cached(name, g, w, h, a, b, paint) {
   let p = pictures[name];
   if (!p) p = pictures[name] = { cv: document.createElement('canvas') };
-  if (p.colors !== prefs.wave || p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
+  const colors = prefs.wave + (name === 'wave' ? vz : '');
+  if (p.colors !== colors || p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
     p.cv.width = w; p.cv.height = h; // cambiando misura si cancella anche
     paint(p.cv.getContext('2d'));
-    Object.assign(p, { segs: doc.segs, a, b, colors: prefs.wave });
+    Object.assign(p, { segs: doc.segs, a, b, colors });
   }
   if (w && h) g.drawImage(p.cv, 0, 0);
 }
@@ -402,7 +408,7 @@ function draw() {
   if (live) return drawLive(g, w, h, d, og, ow, oh);
   if (!doc) return;
   cached('wave', g, w, h, view[0], view[1], (pg) => {
-    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1], vz);
   });
   if (grid.on) drawBars(g, w, h, d, false);
   if (hasSel()) {
@@ -450,7 +456,10 @@ function refresh() {
   $('rec').classList.toggle('on', !!recording);
   $('mark').disabled = !(live || (total() && !recording));
   $('mPrev').disabled = $('mNext').disabled = !!recording || !doc?.marks.length;
-  $('recRate').disabled = !!input;
+  $('fresh').disabled = !!recording || opening;
+  $('zh').disabled = !need.doc;
+  $('zv').disabled = !need.doc && !recording;
+  showZoom();
   $('empty').style.display = doc || recording ? 'none' : '';
   $('chans').hidden = !doc || doc.nch !== 2;
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
@@ -467,11 +476,34 @@ function refresh() {
   draw();
 }
 
+// Levette: in orizzontale da tutto il file a 16 campioni, in verticale da 1 a 32 volte.
+const LEAST = 16;
+let sliding = false;
+function showZoom() {
+  const n = Math.max(LEAST + 1, total());
+  $('zh').value = total() <= LEAST ? 0 : 1000 * Math.log(n / Math.max(LEAST, Math.min(n, view[1] - view[0]))) / Math.log(n / LEAST);
+  $('zv').value = 200 * Math.log2(vz);
+}
+$('zh').addEventListener('input', () => {
+  const n = total(), at = position();
+  if (n <= LEAST) return;
+  const len = n * (LEAST / n) ** ($('zh').value / 1000), old = view[1] - view[0];
+  const mid = hasSel() ? (sel[0] + sel[1]) / 2 : at;
+  // il cursore, se si vede, resta dov'è; altrimenti si ingrandisce al centro
+  const c = mid >= view[0] && mid <= view[1] ? mid : (view[0] + view[1]) / 2, part = (c - view[0]) / old;
+  sliding = true;
+  setView(c - part * len, c + (1 - part) * len);
+  sliding = false;
+});
+for (const id of ['zh', 'zv']) $(id).addEventListener('change', () => $(id).blur()); // le frecce tornano all'onda
+$('zv').addEventListener('input', () => { vz = 2 ** ($('zv').value / 200); draw(); });
+
 function setView(a, b) {
   const n = Math.max(1, total());
   const len = Math.min(n, Math.max(Math.min(16, n), b - a));
   a = Math.max(0, Math.min(n - len, a));
   view = [a, a + len];
+  if (!sliding) showZoom();
   draw();
 }
 const zoom = (f) => {
@@ -755,7 +787,7 @@ function drawSoon() {
 }
 
 // Apre l'ingresso e muove i livelli, senza ancora registrare.
-async function openInput(rate = total() ? doc.rate : Number($('recRate').value) || undefined) {
+async function openInput(rate = doc?.rate) {
   if (input || opening) return input;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.'); return null; }
   stop();
@@ -767,7 +799,7 @@ async function openInput(rate = total() ? doc.rate : Number($('recRate').value) 
     const onData = (data, rate, capturing) => {
       meter.feed(data, rate);
       if (capturing) {
-        if (live) { liveFeed(punch ? toChannels(data, live.ch.length) : data); drawSoon(); }
+        if (live) { liveFeed(toChannels(data, live.ch.length)); drawSoon(); }
         frames += data[0].length;
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
@@ -881,7 +913,7 @@ $('cfgSign').addEventListener('change', () => { [grid.beats, grid.unit] = $('cfg
 function inputInfo(r) {
   const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
     : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
-  return `${r.label ? `${r.label}, ` : ''}${r.rate} Hz (${device}), ${r.nch === 1 ? 'mono' : 'stereo'}`;
+  return `${r.label ? `${r.label}, ` : ''}${r.rate} Hz (${device}), ${r.sourceNch === 1 ? 'mono' : 'stereo'}`;
 }
 
 async function closeInput() {
@@ -905,7 +937,7 @@ let punch = null;
 // Adatta l'ingresso ai canali del file.
 function toChannels(data, nch) {
   if (data.length === nch) return data;
-  if (nch === 1) return [data[0].map((v, i) => (v + data[1][i]) / 2)];
+  if (nch === 1) return [doc?.from === '1' ? data[0] : doc?.from === '2' ? data[1] : data[0].map((v, i) => (v + data[1][i]) / 2)];
   return Array.from({ length: nch }, (_, c) => data[c] ?? data[0]);
 }
 
@@ -930,25 +962,26 @@ async function record() {
   if (resting) return restRecording();
   if (recording) return finishRecording();
   if (opening || busy) return;
-  const at = total() ? Math.min(total(), Math.floor(position())) : -1;
+  if (!doc) return askNew(true); // prima si sceglie com'è fatto il file
+  const at = Math.min(total(), Math.floor(position()));
   stop();
-  if (at >= 0 && input && input.rate !== doc.rate) await closeInput();
+  if (input && input.rate !== doc.rate) await closeInput();
   const r = await openInput();
   if (!r) return;
-  if (at >= 0 && r.rate !== doc.rate) {
+  if (r.rate !== doc.rate) {
     await closeInput();
     say(`L'ingresso non può lavorare a ${doc.rate} Hz come questo file.`);
     return refresh();
   }
-  punch = at >= 0 ? { at, chan } : null;
-  live = { rate: r.rate, frames: Math.max(0, at), ch: punch ? liveBefore(at) : Array.from({ length: r.nch }, () => []), marks: [] };
+  punch = { at, chan };
+  live = { rate: r.rate, frames: at, ch: liveBefore(at), marks: [] };
   recording = r;
   warned = false;
-  frames = Math.max(0, at);
+  frames = at;
   meter.reset(r.nch);
   r.start();
   refresh();
-  say(`● Registro${punch ? ` da ${time(at)}` : ''}: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
+  say(`● Registro${at ? ` da ${time(at)}` : ''}: ${inputInfo(r)}. Tocca stop per finire.`);
 }
 
 async function finishRecording() {
@@ -961,7 +994,7 @@ async function finishRecording() {
   live = null;
   punch = null;
   recording = null;
-  if (n && p) {
+  if (n) {
     // come un nastro: dal cursore in poi la ripresa prende il posto di ciò che c'era
     const end = Math.min(total(), p.at + n);
     let data = toChannels(ch, doc.nch);
@@ -973,29 +1006,36 @@ async function finishRecording() {
     commit(splice(doc.segs, p.at, end, [{ buf: makeBuf(data), start: 0, len: n }]), [p.at + n, p.at + n],
       [...doc.marks, ...marks.map((m, i) => ({ at: Math.min(m.at, p.at + n), name: `M${doc.marks.length + i + 1}` }))].sort((x, y) => x.at - y.at));
     say(`Registrato da ${time(p.at)} a ${time(p.at + n)}. Rec prosegue da qui; Annulla rimette com'era.`);
-  } else if (n) {
-    load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
-    sel = [n, n]; // un altro tocco su rec prosegue dalla fine
-    doc.marks = marks.filter((m) => m.at <= total());
-    dirty = true;
-    remember();
-    preferred = ['wav', '32f'];
-    say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Rec prosegue dalla fine.`);
   } else say('Non è arrivato nessun audio.');
   refresh();
 }
 
-// Chiude il file, per cominciare da capo.
-function newFile() {
-  if (dirty && !confirm('Le modifiche non esportate andranno perse. Chiudo questo file?')) return;
-  stop();
-  doc = null; sel = [0, 0]; view = [0, 1]; undo = []; redo = []; dirty = false; chan = -1;
-  $('info').textContent = 'Nessun file aperto';
-  for (const id of ['tStart', 'tEnd', 'tLen', 'tPos']) $(id).textContent = '–';
-  meter.reset();
-  say('Apri un file, oppure tocca il tasto rosso per registrare.');
-  refresh();
+// File nuovo, vuoto: si sceglie com'è fatto, poi ci si registra o ci si incolla.
+function askNew(thenRecord) {
+  dialog('newDlg', () => {
+    $('newTitle').textContent = thenRecord ? 'Nuova registrazione' : 'File nuovo';
+    $('newOk').textContent = thenRecord ? 'Registra' : 'Crea';
+    $('newCh').value = String(prefs.newCh);
+    $('newRate').value = String(prefs.newRate);
+    $('newBits').value = prefs.newBits;
+    $('newFrom').value = prefs.newFrom;
+    $('newFromRow').hidden = $('newCh').value !== '1';
+    $('newNote').hidden = !dirty;
+  }, () => {
+    stop();
+    for (const [key, v] of [['newCh', Number($('newCh').value)], ['newRate', Number($('newRate').value)], ['newBits', $('newBits').value], ['newFrom', $('newFrom').value]]) setPref(key, v);
+    const float = prefs.newBits === '32f';
+    doc = { marks: [], segs: [], rate: prefs.newRate, nch: prefs.newCh, name: `registrazione-${++takes}.wav`, info: float ? '32 bit float' : `${prefs.newBits} bit`, from: prefs.newFrom };
+    sel = [0, 0]; view = [0, 1]; undo = []; redo = []; dirty = false; chan = -1;
+    grid.offset = 0;
+    preferred = ['wav', prefs.newBits];
+    meter.reset(doc.nch);
+    say('File nuovo: tocca il tasto rosso per registrare, oppure Incolla.');
+    refresh();
+    if (thenRecord) record();
+  });
 }
+$('newCh').addEventListener('change', () => { $('newFromRow').hidden = $('newCh').value !== '1'; });
 
 // ---------- file ----------
 
@@ -1436,7 +1476,7 @@ const actions = {
   toStart: () => goTo(0),
   toEnd: () => goTo(total()),
   export: askExport,
-  fresh: newFile,
+  fresh: () => askNew(false),
   settings,
   mark: addMark,
   mPrev: () => jump(-1),
@@ -1453,10 +1493,8 @@ const actions = {
     $('loop').classList.toggle('on', looping);
     if (playing) { pause(); play(); }
   },
-  zin: () => zoom(0.5),
-  zout: () => zoom(2),
   zsel: () => setView(sel[0], sel[1]),
-  zall: () => setView(0, total()),
+  zall: () => { vz = 1; setView(0, total()); showZoom(); },
   undo: () => history(undo, redo),
   redo: () => history(redo, undo),
   all: () => { sel = [0, total()]; refresh(); },
@@ -1746,7 +1784,7 @@ async function cutParts() {
 
 // In orizzontale i tasti dei canali stanno nella barra in alto, così gli strumenti restano su una riga.
 const wide = matchMedia('(min-width:1200px)');
-const arrange = () => (wide.matches ? $('export').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
+const arrange = () => (wide.matches ? $('files').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
 wide.addEventListener('change', arrange);
 arrange();
 

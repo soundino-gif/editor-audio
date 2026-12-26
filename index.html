@@ -40,6 +40,24 @@ header .files{padding-top:18px} /* la sfumatura di iPadOS sotto ora e wifi arriv
 .side{display:flex;gap:6px;align-items:center}
 .right{justify-content:flex-end}
 .files button,.files .btn{white-space:nowrap;padding:0 12px}
+.cap{display:flex;align-items:center;height:48px;border-radius:16px;border:1.5px solid transparent;background:linear-gradient(#1b202b,#12151d) padding-box,linear-gradient(100deg,#5df5df,#3db4e6 50%,#8f7dff) border-box;box-shadow:0 2px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden}
+.cap .seg{height:100%;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;padding:0 13px 0 11px;gap:7px;font-size:15px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+.cap .seg+.seg{box-shadow:-1px 0 0 #2c3341}
+.cap .seg:active{background:color-mix(in srgb,var(--c,#5df5df) 24%,transparent);transform:none}
+.cap svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--c,#7fd9ea);stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round}
+.zooms label{display:flex;align-items:center;gap:5px;height:100%;padding-left:10px}
+.zooms label svg{width:18px;height:18px}
+.zooms label:nth-child(2){padding-right:10px}
+.zooms .seg{padding:0 11px;font-size:14px;box-shadow:-1px 0 0 #2c3341}
+input[type=range]{-webkit-appearance:none;appearance:none;width:118px;height:46px;margin:0;background:none;touch-action:none;cursor:pointer}
+#zv{width:92px}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#2f6f86,#5df5df)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:27px;margin-top:-11px;border-radius:5px;border:1px solid #06090c;background:linear-gradient(90deg,#aeb7c6,#f4f7fb 42%,#1b2230 43%,#1b2230 57%,#f4f7fb 58%,#aeb7c6);box-shadow:0 2px 5px rgba(0,0,0,.6)}
+input[type=range]:disabled{opacity:.38;pointer-events:none}
+#newFromRow[hidden],#newNote[hidden]{display:none}
+#newDlg label{justify-content:space-between}
+#newDlg select{flex:0 1 210px}
+#newNote{color:#ffb03a}
 #lcd{width:314px;height:67px;flex:none;border-radius:9px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 8px #000,0 0 0 1px #3a4250}
 #clock{width:100%;height:100%}
 #lcd{position:relative}
@@ -67,7 +85,7 @@ header .files{padding-top:18px} /* la sfumatura di iPadOS sotto ora e wifi arriv
 #spec{width:100%;height:210px;background:#14171d;border-top:1px solid var(--line)}
 #spec[hidden]{display:none}
 #dlg.wide{width:min(620px,94vw)}
-@media(max-width:1100px){.files button,.files .btn{padding:0 9px}}
+@media(max-width:1100px){.cap .seg{padding:0 9px 0 8px;gap:5px;font-size:14px}.zooms .seg{padding:0 8px;font-size:13px}.zooms label{padding-left:7px;gap:3px}.zooms label:nth-child(2){padding-right:7px}#zh{width:92px}#zv{width:66px}.bottom{gap:5px;padding:10px 6px}.bottom>button:not(#brand){padding:0 8px}.transport{gap:3px}.transport .wind{width:36px}#brand{padding:0 2px 0 4px}#brand b{font-size:16px}}
 @media(max-width:900px){.files{display:flex;flex-wrap:wrap}}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
@@ -93,6 +111,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .mk{color:#ffb03a}
 .tools{gap:3px}
 #chans{display:flex;gap:3px;margin-right:2px}
+.side #chans{margin-left:8px}
 #chans[hidden]{display:none}
 #chans .tool{font-size:15px;font-weight:600}
 .tools i{width:1px;align-self:stretch;background:var(--line);margin:0 1px}
@@ -106,16 +125,20 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <header>
 <div class="bar files">
   <span class="side">
-  <label id="open" class="btn primary">Apri<input id="file" type="file"></label>
-  <button id="fresh" data-need="doc">Nuovo</button>
-  <button id="export" data-need="doc">Esporta</button>
+  <span class="cap" id="files">
+    <label id="open" class="seg" style="--c:#5df5df"><svg viewBox="0 0 24 24"><path d="M3 18V6a1.500 1.500 0 011.500-1.500H9l2 2.500h7A1.500 1.500 0 0119.500 8.500V10M3 18l3-8h16l-3 8.500H4.500A1.500 1.500 0 013 18z"/></svg>Apri<input id="file" type="file"></label>
+    <button id="fresh" class="seg" style="--c:#4fbdf0"><svg viewBox="0 0 24 24"><path d="M2 12h2.500M7 8v8M10.500 4v16M14 9v6M19 8v8M15 12h8" /></svg>Nuovo</button>
+    <button id="export" class="seg" data-need="doc" style="--c:#a59bff"><svg viewBox="0 0 24 24"><path d="M12 15V3.500M7.500 8L12 3.500 16.500 8M4 14v5a1.500 1.500 0 001.500 1.500h13A1.500 1.500 0 0020 19v-5"/></svg>Esporta</button>
+  </span>
   </span>
   <div id="lcd"><canvas id="clock" role="img" aria-label="Contatore del tempo"></canvas><div id="lFormat"><div id="lRate"></div><div id="lBits"></div><div id="lCh"></div></div></div>
   <span class="side right">
-  <button id="zin" data-need="doc">Zoom +</button>
-  <button id="zout" data-need="doc">Zoom −</button>
-  <button id="zsel" data-need="sel">Zoom sel.</button>
-  <button id="zall" data-need="doc">Tutto</button>
+  <span class="cap zooms">
+    <label title="Zoom orizzontale"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg><input id="zh" type="range" min="0" max="1000" value="0" aria-label="Zoom orizzontale"></label>
+    <label title="Zoom verticale"><svg viewBox="0 0 24 24"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg><input id="zv" type="range" min="0" max="1000" value="0" aria-label="Zoom verticale"></label>
+    <button id="zsel" class="seg" data-need="sel" aria-label="Zoom sulla selezione" title="Zoom sulla selezione">Selez.</button>
+    <button id="zall" class="seg" data-need="doc" aria-label="Mostra tutto il file" title="Mostra tutto il file">Tutto</button>
+  </span>
   </span>
 </div>
 <div class="bar tools">
@@ -161,7 +184,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <canvas id="ruler" aria-hidden="true"></canvas>
   <canvas id="wave"></canvas>
   <canvas id="meter" aria-label="Indicatore di livello"></canvas>
-  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da Dino Niero</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>oppure il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
+  <div id="empty"><div><h1>SounDino Studio</h1><p style="margin-bottom:18px">creato da Dino Niero</p>Tocca Apri per caricare un file WAV, AIFF, FLAC, MP3 o M4A,<br>Nuovo o il tasto rosso per registrare.<br>Trascina un dito (o la Pencil) per selezionare.<br>Con due dita: zoom e scorrimento.</div></div>
 </div>
 <canvas id="spec" hidden aria-label="Spettro"></canvas>
 <div id="times"><span><button id="sDown" data-need="doc" aria-label="Inizio un campione indietro">−</button> Inizio <b id="tStart">–</b> <button id="sUp" data-need="doc" aria-label="Inizio un campione avanti">+</button></span><span><button id="eDown" data-need="sel" aria-label="Fine un campione indietro">−</button> Fine <b id="tEnd">–</b> <button id="eUp" data-need="sel" aria-label="Fine un campione avanti">+</button></span><span>Durata selezione <b id="tLen">–</b></span><span>Posizione <b id="tPos">–</b></span></div>
@@ -184,10 +207,6 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button id="mPrev" class="mk" aria-label="Marker precedente">◀⚑</button>
   <button id="mark" class="mk">⚑ Marker</button>
   <button id="mNext" class="mk" aria-label="Marker successivo">⚑▶</button>
-  <select id="recRate" aria-label="Frequenza di registrazione">
-    <option value="">Rec: automatica</option><option value="44100">Rec 44,1 kHz</option><option value="48000">Rec 48 kHz</option>
-    <option value="88200">Rec 88,2 kHz</option><option value="96000">Rec 96 kHz</option><option value="176400">Rec 176,4 kHz</option><option value="192000">Rec 192 kHz</option>
-  </select>
   <button id="brand" aria-label="Informazioni su SounDino Studio"><b>SounDino Studio</b><span>creato da Dino Niero</span></button>
 </div>
 <dialog id="dlg">
@@ -206,6 +225,17 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <label id="dValueRow"><span id="dLabel"></span> <input id="dValue" type="number" step="0.1" inputmode="text"> <span id="dUnit">dB</span></label>
     <label id="dSlopeRow">Pendenza <select id="dSlope"><option value="12">12 dB per ottava</option><option value="24">24 dB per ottava</option></select></label>
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Applica</button></div>
+  </form>
+</dialog>
+<dialog id="newDlg">
+  <form method="dialog">
+    <h2 id="newTitle">File nuovo</h2>
+    <label>Canali <select id="newCh"><option value="2">Stereo</option><option value="1">Mono</option></select></label>
+    <label id="newFromRow">Registra da <select id="newFrom"><option value="mix">Ingressi 1 e 2 insieme</option><option value="1">Ingresso 1</option><option value="2">Ingresso 2</option></select></label>
+    <label>Frequenza <select id="newRate"><option value="44100">44,1 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="96000">96 kHz</option><option value="176400">176,4 kHz</option><option value="192000">192 kHz</option></select></label>
+    <label>Profondità <select id="newBits"><option value="16">16 bit</option><option value="24">24 bit</option><option value="32f">32 bit float</option></select></label>
+    <p id="newNote" class="note">Il file aperto ha modifiche non esportate: andranno perse.</p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" id="newOk" class="primary">Crea</button></div>
   </form>
 </dialog>
 <dialog id="gdlg">
@@ -2075,7 +2105,8 @@ async function startRecorder(onData, wanted, deviceId) {
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ac.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
-    const nch = Math.min(2, track.getSettings().channelCount || 1);
+    // sempre due canali: una scheda stereo resta stereo, un microfono mono va su entrambi
+    const nch = 2, sourceNch = track.getSettings().channelCount || null;
     const source = ac.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ac, 'recorder', { channelCount: nch, channelCountMode: 'explicit', outputChannelCount: [nch] });
     const chunks = [];
@@ -2093,6 +2124,7 @@ async function startRecorder(onData, wanted, deviceId) {
       rate: ac.sampleRate,
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
+      sourceNch,
       label: track.label,
       start() { capturing = true; },
       hold(on) { capturing = !on; }, // pausa: l'ingresso resta aperto
@@ -2305,7 +2337,7 @@ const PALETTES = { // picchi, poi dal bordo al centro
 };
 
 // Preferenze, ricordate sul dispositivo.
-const prefs = { input: '', inputName: '', wave: 'arcobaleno', lcd: 'acqua', back: 'scuro', names: true, clock: 'time' };
+const prefs = { input: '', inputName: '', wave: 'arcobaleno', lcd: 'acqua', back: 'scuro', names: true, clock: 'time', newCh: 2, newRate: 48000, newBits: '24', newFrom: 'mix' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('impostazioni'))); } catch {}
 function applyPrefs() {
   const [peak, ...body] = PALETTES[prefs.wave] ?? PALETTES.arcobaleno;
@@ -2324,7 +2356,8 @@ function setPref(key, value) {
 }
 applyPrefs();
 
-function drawWave(g, w, top, h, c, a, b) {
+let vz = 1; // ingrandimento verticale
+function drawWave(g, w, top, h, c, a, b, k = 1) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
@@ -2334,7 +2367,7 @@ function drawWave(g, w, top, h, c, a, b) {
     g.strokeStyle = WAVE.peak;
     g.lineWidth = 1.5;
     for (let n = Math.floor(a); n < Math.min(total(), Math.ceil(b) + 1); n++) {
-      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v)) * amp;
+      const v = range(doc.segs, c, n, n + 1)[0], y = mid - Math.max(-1, Math.min(1, v * k)) * amp;
       g.beginPath(); g.moveTo(x(n), mid); g.lineTo(x(n), y); g.stroke();
       g.beginPath(); g.arc(x(n), y, r, 0, 7); g.fill();
     }
@@ -2344,7 +2377,7 @@ function drawWave(g, w, top, h, c, a, b) {
     const from = Math.floor(a + x * per), to = Math.max(from + 1, Math.floor(a + (x + 1) * per));
     if (from >= total()) break;
     const [lo, hi] = range(doc.segs, c, from, to);
-    paintColumn(g, x, mid, amp, lo, hi, rmsRange(doc.segs, c, from, to));
+    paintColumn(g, x, mid, amp, lo * k, hi * k, rmsRange(doc.segs, c, from, to) * k);
     if (hi > 1 || lo < -1) { g.fillStyle = '#ff1744'; g.fillRect(x, top, 1, 6); }
   }
 }
@@ -2386,7 +2419,7 @@ function liveFeed(data) {
 }
 
 // disegna le voci [a, b) del riassunto lungo w pixel
-function liveLane(g, list, w, top, h, a, b) {
+function liveLane(g, list, w, top, h, a, b, zoom = 1) {
   const mid = top + h / 2, amp = h / 2 - 2, per = (b - a) / w, count = list.length / 3;
   g.fillStyle = '#343a44';
   g.fillRect(0, Math.round(mid), w, 1);
@@ -2399,14 +2432,14 @@ function liveLane(g, list, w, top, h, a, b) {
       hi = Math.max(hi, list[3 * k + 1]);
       sum += list[3 * k + 2] ** 2;
     }
-    paintColumn(g, x, mid, amp, lo, hi, Math.sqrt(sum / (to - from)));
+    paintColumn(g, x, mid, amp, lo * zoom, hi * zoom, Math.sqrt(sum / (to - from)) * zoom);
   }
 }
 
 function drawLive(g, w, h, d, og, ow, oh) {
   const nch = live.ch.length, count = live.ch[0].length / 3;
   const span = (10 * live.rate) / 256, start = Math.max(0, count - span);
-  live.ch.forEach((list, c) => liveLane(g, list, w, (h / nch) * c, h / nch, start, start + span));
+  live.ch.forEach((list, c) => liveLane(g, list, w, (h / nch) * c, h / nch, start, start + span, vz));
   for (const m of live.marks) flag(g, ((m.at / 256 - start) / span) * w, h, d, m.name);
   g.fillStyle = '#ff3b30';
   g.fillRect(Math.min(w - 2 * d, ((count - start) / span) * w), 0, 2 * d, h);
@@ -2439,9 +2472,13 @@ function drawRuler() {
   for (let c = 0; c < nch; c++) {
     const mid = lane * c + lane / 2, amp = lane / 2 - 2;
     g.font = `${10 * d}px system-ui`;
-    for (const v of [0, -3, -6, -12, -24]) {
-      for (const sign of v === -24 || lane < 220 * d && v === -3 ? [] : [1, -1]) {
-        const y = mid - sign * 10 ** (v / 20) * amp;
+    let last = amp + 99 * d;
+    for (const v of vz === 1 ? [0, -3, -6, -12, -24] : [0, -3, -6, -9, -12, -18, -24, -30, -36, -42, -48]) {
+      const far = 10 ** (v / 20) * amp * vz; // distanza dal centro
+      if (vz > 1 && (far > amp || far < 13 * d || last - far < 15 * d)) continue;
+      last = far;
+      for (const sign of vz === 1 && (v === -24 || lane < 220 * d && v === -3) ? [] : [1, -1]) {
+        const y = mid - sign * far;
         g.fillStyle = '#8d95a3';
         g.fillText(String(v), w - 9 * d, Math.max(lane * c + 7 * d, Math.min(lane * (c + 1) - 7 * d, y)));
         g.fillStyle = '#4a5262';
@@ -2609,10 +2646,11 @@ const pictures = {};
 function cached(name, g, w, h, a, b, paint) {
   let p = pictures[name];
   if (!p) p = pictures[name] = { cv: document.createElement('canvas') };
-  if (p.colors !== prefs.wave || p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
+  const colors = prefs.wave + (name === 'wave' ? vz : '');
+  if (p.colors !== colors || p.segs !== doc.segs || p.a !== a || p.b !== b || p.cv.width !== w || p.cv.height !== h) {
     p.cv.width = w; p.cv.height = h; // cambiando misura si cancella anche
     paint(p.cv.getContext('2d'));
-    Object.assign(p, { segs: doc.segs, a, b, colors: prefs.wave });
+    Object.assign(p, { segs: doc.segs, a, b, colors });
   }
   if (w && h) g.drawImage(p.cv, 0, 0);
 }
@@ -2628,7 +2666,7 @@ function draw() {
   if (live) return drawLive(g, w, h, d, og, ow, oh);
   if (!doc) return;
   cached('wave', g, w, h, view[0], view[1], (pg) => {
-    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1]);
+    for (let c = 0; c < doc.nch; c++) drawWave(pg, w, (h / doc.nch) * c, h / doc.nch, c, view[0], view[1], vz);
   });
   if (grid.on) drawBars(g, w, h, d, false);
   if (hasSel()) {
@@ -2676,7 +2714,10 @@ function refresh() {
   $('rec').classList.toggle('on', !!recording);
   $('mark').disabled = !(live || (total() && !recording));
   $('mPrev').disabled = $('mNext').disabled = !!recording || !doc?.marks.length;
-  $('recRate').disabled = !!input;
+  $('fresh').disabled = !!recording || opening;
+  $('zh').disabled = !need.doc;
+  $('zv').disabled = !need.doc && !recording;
+  showZoom();
   $('empty').style.display = doc || recording ? 'none' : '';
   $('chans').hidden = !doc || doc.nch !== 2;
   for (const b of $('chans').children) b.classList.toggle('on', Number(b.dataset.ch) === chan);
@@ -2693,11 +2734,34 @@ function refresh() {
   draw();
 }
 
+// Levette: in orizzontale da tutto il file a 16 campioni, in verticale da 1 a 32 volte.
+const LEAST = 16;
+let sliding = false;
+function showZoom() {
+  const n = Math.max(LEAST + 1, total());
+  $('zh').value = total() <= LEAST ? 0 : 1000 * Math.log(n / Math.max(LEAST, Math.min(n, view[1] - view[0]))) / Math.log(n / LEAST);
+  $('zv').value = 200 * Math.log2(vz);
+}
+$('zh').addEventListener('input', () => {
+  const n = total(), at = position();
+  if (n <= LEAST) return;
+  const len = n * (LEAST / n) ** ($('zh').value / 1000), old = view[1] - view[0];
+  const mid = hasSel() ? (sel[0] + sel[1]) / 2 : at;
+  // il cursore, se si vede, resta dov'è; altrimenti si ingrandisce al centro
+  const c = mid >= view[0] && mid <= view[1] ? mid : (view[0] + view[1]) / 2, part = (c - view[0]) / old;
+  sliding = true;
+  setView(c - part * len, c + (1 - part) * len);
+  sliding = false;
+});
+for (const id of ['zh', 'zv']) $(id).addEventListener('change', () => $(id).blur()); // le frecce tornano all'onda
+$('zv').addEventListener('input', () => { vz = 2 ** ($('zv').value / 200); draw(); });
+
 function setView(a, b) {
   const n = Math.max(1, total());
   const len = Math.min(n, Math.max(Math.min(16, n), b - a));
   a = Math.max(0, Math.min(n - len, a));
   view = [a, a + len];
+  if (!sliding) showZoom();
   draw();
 }
 const zoom = (f) => {
@@ -2981,7 +3045,7 @@ function drawSoon() {
 }
 
 // Apre l'ingresso e muove i livelli, senza ancora registrare.
-async function openInput(rate = total() ? doc.rate : Number($('recRate').value) || undefined) {
+async function openInput(rate = doc?.rate) {
   if (input || opening) return input;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { say('Qui il microfono non è disponibile: apri il sito in Safari o Chrome.'); return null; }
   stop();
@@ -2993,7 +3057,7 @@ async function openInput(rate = total() ? doc.rate : Number($('recRate').value) 
     const onData = (data, rate, capturing) => {
       meter.feed(data, rate);
       if (capturing) {
-        if (live) { liveFeed(punch ? toChannels(data, live.ch.length) : data); drawSoon(); }
+        if (live) { liveFeed(toChannels(data, live.ch.length)); drawSoon(); }
         frames += data[0].length;
         $('tPos').textContent = `${Math.floor(frames / rate / 60)}:${((frames / rate) % 60).toFixed(1).padStart(4, '0')}`;
       }
@@ -3107,7 +3171,7 @@ $('cfgSign').addEventListener('change', () => { [grid.beats, grid.unit] = $('cfg
 function inputInfo(r) {
   const device = !r.deviceRate ? 'il browser non dice la frequenza della scheda'
     : r.deviceRate === r.rate ? 'uguale alla scheda' : `la scheda lavora a ${r.deviceRate} Hz: l'audio viene convertito`;
-  return `${r.label ? `${r.label}, ` : ''}${r.rate} Hz (${device}), ${r.nch === 1 ? 'mono' : 'stereo'}`;
+  return `${r.label ? `${r.label}, ` : ''}${r.rate} Hz (${device}), ${r.sourceNch === 1 ? 'mono' : 'stereo'}`;
 }
 
 async function closeInput() {
@@ -3131,7 +3195,7 @@ let punch = null;
 // Adatta l'ingresso ai canali del file.
 function toChannels(data, nch) {
   if (data.length === nch) return data;
-  if (nch === 1) return [data[0].map((v, i) => (v + data[1][i]) / 2)];
+  if (nch === 1) return [doc?.from === '1' ? data[0] : doc?.from === '2' ? data[1] : data[0].map((v, i) => (v + data[1][i]) / 2)];
   return Array.from({ length: nch }, (_, c) => data[c] ?? data[0]);
 }
 
@@ -3156,25 +3220,26 @@ async function record() {
   if (resting) return restRecording();
   if (recording) return finishRecording();
   if (opening || busy) return;
-  const at = total() ? Math.min(total(), Math.floor(position())) : -1;
+  if (!doc) return askNew(true); // prima si sceglie com'è fatto il file
+  const at = Math.min(total(), Math.floor(position()));
   stop();
-  if (at >= 0 && input && input.rate !== doc.rate) await closeInput();
+  if (input && input.rate !== doc.rate) await closeInput();
   const r = await openInput();
   if (!r) return;
-  if (at >= 0 && r.rate !== doc.rate) {
+  if (r.rate !== doc.rate) {
     await closeInput();
     say(`L'ingresso non può lavorare a ${doc.rate} Hz come questo file.`);
     return refresh();
   }
-  punch = at >= 0 ? { at, chan } : null;
-  live = { rate: r.rate, frames: Math.max(0, at), ch: punch ? liveBefore(at) : Array.from({ length: r.nch }, () => []), marks: [] };
+  punch = { at, chan };
+  live = { rate: r.rate, frames: at, ch: liveBefore(at), marks: [] };
   recording = r;
   warned = false;
-  frames = Math.max(0, at);
+  frames = at;
   meter.reset(r.nch);
   r.start();
   refresh();
-  say(`● Registro${punch ? ` da ${time(at)}` : ''}: ${inputInfo(r)}, 32 bit float. Tocca stop per finire.`);
+  say(`● Registro${at ? ` da ${time(at)}` : ''}: ${inputInfo(r)}. Tocca stop per finire.`);
 }
 
 async function finishRecording() {
@@ -3187,7 +3252,7 @@ async function finishRecording() {
   live = null;
   punch = null;
   recording = null;
-  if (n && p) {
+  if (n) {
     // come un nastro: dal cursore in poi la ripresa prende il posto di ciò che c'era
     const end = Math.min(total(), p.at + n);
     let data = toChannels(ch, doc.nch);
@@ -3199,29 +3264,36 @@ async function finishRecording() {
     commit(splice(doc.segs, p.at, end, [{ buf: makeBuf(data), start: 0, len: n }]), [p.at + n, p.at + n],
       [...doc.marks, ...marks.map((m, i) => ({ at: Math.min(m.at, p.at + n), name: `M${doc.marks.length + i + 1}` }))].sort((x, y) => x.at - y.at));
     say(`Registrato da ${time(p.at)} a ${time(p.at + n)}. Rec prosegue da qui; Annulla rimette com'era.`);
-  } else if (n) {
-    load({ ch, rate: r.rate }, `registrazione-${++takes}.wav`, '32 bit float');
-    sel = [n, n]; // un altro tocco su rec prosegue dalla fine
-    doc.marks = marks.filter((m) => m.at <= total());
-    dirty = true;
-    remember();
-    preferred = ['wav', '32f'];
-    say(`Registrazione terminata: ${r.rate} Hz, ${r.nch === 1 ? 'mono' : 'stereo'}. Rec prosegue dalla fine.`);
   } else say('Non è arrivato nessun audio.');
   refresh();
 }
 
-// Chiude il file, per cominciare da capo.
-function newFile() {
-  if (dirty && !confirm('Le modifiche non esportate andranno perse. Chiudo questo file?')) return;
-  stop();
-  doc = null; sel = [0, 0]; view = [0, 1]; undo = []; redo = []; dirty = false; chan = -1;
-  $('info').textContent = 'Nessun file aperto';
-  for (const id of ['tStart', 'tEnd', 'tLen', 'tPos']) $(id).textContent = '–';
-  meter.reset();
-  say('Apri un file, oppure tocca il tasto rosso per registrare.');
-  refresh();
+// File nuovo, vuoto: si sceglie com'è fatto, poi ci si registra o ci si incolla.
+function askNew(thenRecord) {
+  dialog('newDlg', () => {
+    $('newTitle').textContent = thenRecord ? 'Nuova registrazione' : 'File nuovo';
+    $('newOk').textContent = thenRecord ? 'Registra' : 'Crea';
+    $('newCh').value = String(prefs.newCh);
+    $('newRate').value = String(prefs.newRate);
+    $('newBits').value = prefs.newBits;
+    $('newFrom').value = prefs.newFrom;
+    $('newFromRow').hidden = $('newCh').value !== '1';
+    $('newNote').hidden = !dirty;
+  }, () => {
+    stop();
+    for (const [key, v] of [['newCh', Number($('newCh').value)], ['newRate', Number($('newRate').value)], ['newBits', $('newBits').value], ['newFrom', $('newFrom').value]]) setPref(key, v);
+    const float = prefs.newBits === '32f';
+    doc = { marks: [], segs: [], rate: prefs.newRate, nch: prefs.newCh, name: `registrazione-${++takes}.wav`, info: float ? '32 bit float' : `${prefs.newBits} bit`, from: prefs.newFrom };
+    sel = [0, 0]; view = [0, 1]; undo = []; redo = []; dirty = false; chan = -1;
+    grid.offset = 0;
+    preferred = ['wav', prefs.newBits];
+    meter.reset(doc.nch);
+    say('File nuovo: tocca il tasto rosso per registrare, oppure Incolla.');
+    refresh();
+    if (thenRecord) record();
+  });
 }
+$('newCh').addEventListener('change', () => { $('newFromRow').hidden = $('newCh').value !== '1'; });
 
 // ---------- file ----------
 
@@ -3662,7 +3734,7 @@ const actions = {
   toStart: () => goTo(0),
   toEnd: () => goTo(total()),
   export: askExport,
-  fresh: newFile,
+  fresh: () => askNew(false),
   settings,
   mark: addMark,
   mPrev: () => jump(-1),
@@ -3679,10 +3751,8 @@ const actions = {
     $('loop').classList.toggle('on', looping);
     if (playing) { pause(); play(); }
   },
-  zin: () => zoom(0.5),
-  zout: () => zoom(2),
   zsel: () => setView(sel[0], sel[1]),
-  zall: () => setView(0, total()),
+  zall: () => { vz = 1; setView(0, total()); showZoom(); },
   undo: () => history(undo, redo),
   redo: () => history(redo, undo),
   all: () => { sel = [0, total()]; refresh(); },
@@ -3972,7 +4042,7 @@ async function cutParts() {
 
 // In orizzontale i tasti dei canali stanno nella barra in alto, così gli strumenti restano su una riga.
 const wide = matchMedia('(min-width:1200px)');
-const arrange = () => (wide.matches ? $('export').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
+const arrange = () => (wide.matches ? $('files').after($('chans')) : document.querySelector('.tools').prepend($('chans')));
 wide.addEventListener('change', arrange);
 arrange();
 

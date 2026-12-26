@@ -43,7 +43,8 @@ async function startRecorder(onData, wanted, deviceId) {
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ac.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
-    const nch = Math.min(2, track.getSettings().channelCount || 1);
+    // sempre due canali: una scheda stereo resta stereo, un microfono mono va su entrambi
+    const nch = 2, sourceNch = track.getSettings().channelCount || null;
     const source = ac.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ac, 'recorder', { channelCount: nch, channelCountMode: 'explicit', outputChannelCount: [nch] });
     const chunks = [];
@@ -61,6 +62,7 @@ async function startRecorder(onData, wanted, deviceId) {
       rate: ac.sampleRate,
       deviceRate: track.getSettings().sampleRate || null, // non tutti i browser lo dicono
       nch,
+      sourceNch,
       label: track.label,
       start() { capturing = true; },
       hold(on) { capturing = !on; }, // pausa: l'ingresso resta aperto

@@ -349,6 +349,15 @@ function quantize(x, bits) {
   return out;
 }
 
+// Porta i campioni, sul posto, a 16 o 24 bit (con dither a 16).
+function roundTo(ch, bits) {
+  const max = 2 ** (bits - 1);
+  for (const x of ch) for (let k = 0; k < x.length; k += 65536) {
+    const part = x.subarray(k, k + 65536);
+    quantize(part, bits).forEach((v, i) => { part[i] = v / max; });
+  }
+}
+
 function encodeAiff(audio, format) {
   const { ch, rate } = audio;
   const nch = ch.length, frames = ch[0].length;
@@ -726,5 +735,5 @@ function rmsRange(segs, c, a, b) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, through, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
+  module.exports = { roundTo, decodeFile, decodeWav, decodeAiff, decodeFlac, encodeWav, encodeAiff, encodeFlac, encodeMp3, zipStore, CURVES, through, sniffRate, makeBuf, lengthOf, slice, splice, render, effects, range, rmsRange, peakOf };
 }

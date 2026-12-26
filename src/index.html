@@ -54,10 +54,12 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:118px;height:46p
 input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#2f6f86,#5df5df)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:27px;margin-top:-11px;border-radius:5px;border:1px solid #06090c;background:linear-gradient(90deg,#aeb7c6,#f4f7fb 42%,#1b2230 43%,#1b2230 57%,#f4f7fb 58%,#aeb7c6);box-shadow:0 2px 5px rgba(0,0,0,.6)}
 input[type=range]:disabled{opacity:.38;pointer-events:none}
-#newFromRow[hidden],#newNote[hidden]{display:none}
-#newDlg label{justify-content:space-between}
+#newFromRow[hidden]{display:none}
+#newDlg label,#xdlg label,#vdlg label{justify-content:space-between}
 #newDlg select{flex:0 1 210px}
-#newNote{color:#ffb03a}
+#xdlg select,#vdlg select{flex:0 1 250px;min-width:0}
+#sdlg{width:min(620px,94vw)}
+#sWave{height:130px;background:var(--wave)}
 #lcd{width:314px;height:67px;flex:none;border-radius:9px;border:2px solid #05070a;background:linear-gradient(#0a1416,#0d1b1d);box-shadow:inset 0 2px 8px #000,0 0 0 1px #3a4250}
 #clock{width:100%;height:100%}
 #lcd{position:relative}
@@ -74,7 +76,18 @@ input[type=range]:disabled{opacity:.38;pointer-events:none}
 #cfgBars[hidden]{display:none}
 #cfgBars{display:flex;gap:16px}
 #cfgLevel{flex:1;height:12px;accent-color:#2bff88}
-#info{text-align:center;font-size:16px;font-weight:600;color:#fff;background:#14171d;border-top:1px solid var(--line);padding:4px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#info{display:flex;justify-content:safe center;gap:4px;overflow-x:auto;scrollbar-width:none;text-align:center;font-size:16px;font-weight:600;color:#fff;background:#14171d;border-top:1px solid var(--line);padding:3px 8px;white-space:nowrap;flex:none;min-height:30px;align-items:center}
+#info::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;flex:0 1 auto;min-width:0;border-radius:8px}
+.tab button{background:none;border:0;box-shadow:none;border-radius:8px;min-height:24px;padding:0 4px 0 12px;font-size:16px;font-weight:600;color:#fff;display:block;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
+.tab button:disabled{opacity:1}
+.tab .shut{padding:0 10px;font-size:20px;line-height:1;font-weight:400;color:var(--dim);flex:none}
+.tab.dirty button:first-child::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--head);margin-right:7px;vertical-align:2px}
+.many{padding:4px 8px!important}
+.many .tab{border:1px solid var(--line);background:#1d2129}
+.many .tab button{min-height:32px;font-size:14px;color:#aeb6c3;max-width:260px}
+.many .now{background:linear-gradient(#33415c,#28344b);border-color:#5a96ff}
+.many .now button{color:#fff}
 #brand{flex:none;padding:0 4px 0 10px;flex-direction:column;gap:1px;background:none;border:0;box-shadow:none;overflow:hidden}
 #brand b,#empty h1{background:linear-gradient(90deg,#5df5df,#3db4e6 55%,#8f9dff);-webkit-background-clip:text;background-clip:text;color:transparent}
 #brand b{font-size:18px;letter-spacing:.3px}
@@ -90,11 +103,12 @@ input[type=range]:disabled{opacity:.38;pointer-events:none}
 #main{flex:1;min-height:0;position:relative}
 canvas{display:block;touch-action:none}
 #ruler{position:absolute;left:0;top:0;width:46px;height:100%;background:#181b22;border-right:2px solid #4a5262}
-#wave{position:absolute;left:46px;top:0;width:calc(100% - 196px);height:100%}
+#wave.draw{cursor:crosshair}
+#wave{background:var(--wave);position:absolute;left:46px;top:0;width:calc(100% - 196px);height:100%}
 .bottom{justify-content:center;border-top:1px solid var(--line)}
 #meter{position:absolute;right:0;top:0;width:150px;height:100%;background:#181b22;border-left:1px solid var(--line)}
-#over{width:100%;height:52px;background:#181b22;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-#empty{position:absolute;left:46px;top:0;bottom:0;right:150px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;pointer-events:none;line-height:1.7}
+#over{width:100%;height:52px;background:var(--wave);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#empty{position:absolute;left:46px;top:0;bottom:0;right:150px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--soft);padding:24px;pointer-events:none;line-height:1.7}
 #times{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:8px 14px;font-variant-numeric:tabular-nums;color:var(--dim)}
 #times b{color:var(--text);font-weight:600}
 #msg{min-height:22px;padding:0 14px 6px;color:var(--head);font-size:13px}
@@ -110,6 +124,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 .row{display:flex;justify-content:flex-end;gap:10px}
 .mk{color:#ffb03a}
 .tools{gap:3px}
+@media(min-width:1200px){.tools .tool{width:45px}.tools{gap:2.500px}}
 #chans{display:flex;gap:3px;margin-right:2px}
 .side #chans{margin-left:8px}
 #chans[hidden]{display:none}
@@ -126,7 +141,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
 <div class="bar files">
   <span class="side">
   <span class="cap" id="files">
-    <label id="open" class="seg" style="--c:#5df5df"><svg viewBox="0 0 24 24"><path d="M3 18V6a1.500 1.500 0 011.500-1.500H9l2 2.500h7A1.500 1.500 0 0119.500 8.500V10M3 18l3-8h16l-3 8.500H4.500A1.500 1.500 0 013 18z"/></svg>Apri<input id="file" type="file"></label>
+    <label id="open" class="seg" style="--c:#5df5df"><svg viewBox="0 0 24 24"><path d="M3 18V6a1.500 1.500 0 011.500-1.500H9l2 2.500h7A1.500 1.500 0 0119.500 8.500V10M3 18l3-8h16l-3 8.500H4.500A1.500 1.500 0 013 18z"/></svg>Apri<input id="file" type="file" multiple accept=".wav,.wave,.aif,.aiff,.aifc,.flac,.mp3,.m4a,.aac,.caf,.ogg,.opus,audio/*"></label>
     <button id="fresh" class="seg" style="--c:#4fbdf0"><svg viewBox="0 0 24 24"><path d="M2 12h2.500M7 8v8M10.500 4v16M14 9v6M19 8v8M15 12h8" /></svg>Nuovo</button>
     <button id="export" class="seg" data-need="doc" style="--c:#a59bff"><svg viewBox="0 0 24 24"><path d="M12 15V3.500M7.500 8L12 3.500 16.500 8M4 14v5a1.500 1.500 0 001.500 1.500h13A1.500 1.500 0 0020 19v-5"/></svg>Esporta</button>
   </span>
@@ -171,9 +186,11 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <button class="tool" id="silence" data-need="sel" title="Silenzio" aria-label="Silenzio"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l4 8M13 8l4 8"/></svg><span>Silenzio</span></button>
   <button class="tool" id="reverse" data-need="sel" title="Riproduci al contrario" aria-label="Riproduci al contrario"><svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg><span>Rovescia</span></button>
   <i></i>
+  <button class="tool" id="pencil" title="Matita" aria-label="Matita: ridisegna i campioni"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4"/></svg><span>Matita</span></button>
   <button class="tool" id="generate" title="Generatore" aria-label="Generatore di forme d'onda e rumori"><svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s4 8 6 0M18 6v12M21 9v6"/></svg><span>Genera</span></button>
   <button class="tool" id="spectrum" title="Analizzatore di spettro" aria-label="Analizzatore di spettro"><svg viewBox="0 0 24 24"><path d="M4 20V10M8 20V5M12 20V9M16 20v-7M20 20v-4"/></svg><span>Spettro</span></button>
   <i></i>
+  <button class="tool" id="convert" title="Converti" aria-label="Converti frequenza, profondità e formato"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0114-3l2 2M20 3v5h-5M20 15a8 8 0 01-14 3l-2-2M4 21v-5h5"/></svg><span>Converti</span></button>
   <button class="tool" id="settings" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg><span>Opzioni</span></button>
 </div>
 </header>
@@ -234,7 +251,6 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <label id="newFromRow">Registra da <select id="newFrom"><option value="mix">Ingressi 1 e 2 insieme</option><option value="1">Ingresso 1</option><option value="2">Ingresso 2</option></select></label>
     <label>Frequenza <select id="newRate"><option value="44100">44,1 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="96000">96 kHz</option><option value="176400">176,4 kHz</option><option value="192000">192 kHz</option></select></label>
     <label>Profondità <select id="newBits"><option value="16">16 bit</option><option value="24">24 bit</option><option value="32f">32 bit float</option></select></label>
-    <p id="newNote" class="note">Il file aperto ha modifiche non esportate: andranno perse.</p>
     <div class="row"><button value="cancel">Annulla</button><button value="ok" id="newOk" class="primary">Crea</button></div>
   </form>
 </dialog>
@@ -247,12 +263,13 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     </select></label>
     <label id="gFreqRow">Frequenza <input id="gFreq" type="number" step="any" inputmode="decimal" value="1000"> Hz</label>
     <label id="gLevelRow">Livello di picco <input id="gLevel" type="number" step="0.1" inputmode="text" value="-12"> dB</label>
-    <label>Dove <select id="gDest"></select></label>
+    <label id="gDestRow">Dove <select id="gDest"></select></label>
     <label id="gSecsRow">Durata <input id="gSecs" type="number" step="any" min="0" inputmode="decimal" value="5"> secondi</label>
     <div id="gNewRow" style="display:flex;gap:10px"><select id="gRate" aria-label="Frequenza di campionamento">
       <option value="44100">44,1 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="96000">96 kHz</option><option value="176400">176,4 kHz</option><option value="192000">192 kHz</option>
     </select><select id="gCh" aria-label="Canali"><option value="2">Stereo</option><option value="1">Mono</option></select></div>
-    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></div>
+    <p id="gNote" class="note"></p>
+    <div class="row"><button type="button" id="gTry" style="margin-right:auto">▶ Anteprima</button><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></div>
   </form>
 </dialog>
 <dialog id="tdlg">
@@ -301,11 +318,13 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
   <form method="dialog">
     <h2 id="sTitle"></h2>
     <label>Taglia <select id="sHow"><option value="onsets">A ogni colpo</option><option value="grid">Sulla griglia BPM</option><option value="equal">In parti uguali</option></select></label>
-    <label id="sSensRow">Sensibilità <input id="sSens" type="range" min="0" max="100" value="50" style="flex:1;padding:0"></label>
+    <label id="sSensRow">Sensibilità <input id="sSens" type="range" min="0" max="100" value="50" step="5" style="flex:1;padding:0"></label>
     <label id="sGridRow">Ogni <select id="sGrid"><option value="bar">Battuta</option><option value="1">1/4</option><option value="0.5" selected>1/8</option><option value="0.25">1/16</option></select> <span id="sBpm"></span></label>
     <label id="sPartsRow">Parti <select id="sParts"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></label>
-    <p class="note">L'audio non cambia: mette un marker a ogni taglio. Poi tocca due volte una parte per selezionarla.</p>
-    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Slice</button></div>
+    <canvas id="sWave" aria-label="Anteprima dei tagli"></canvas>
+    <p id="sNote" class="note"></p>
+    <p class="note">L'audio non cambia: mette un marker a ogni taglio.</p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" id="sOk" class="primary">Slice</button></div>
   </form>
 </dialog>
 <dialog id="wdlg">
@@ -348,7 +367,7 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <label>Colore cifre <select id="cfgLcd"><option value="acqua">Verde acqua</option><option value="ambra">Ambra</option><option value="rosso">Rosso</option><option value="blu">Blu</option><option value="bianco">Bianco</option></select></label>
     <h2>Aspetto</h2>
     <label>Colori dell'onda <select id="cfgWave"><option value="arcobaleno">Arcobaleno</option><option value="verde">Verde</option><option value="blu">Blu</option><option value="ambra">Ambra</option><option value="grigio">Grigio</option></select></label>
-    <label>Sfondo <select id="cfgBack"><option value="scuro">Grigio scuro</option><option value="nero">Nero</option></select></label>
+    <label>Sfondo <select id="cfgBack"><option value="chiaro">Chiaro</option><option value="grigio">Grigio</option><option value="scuro">Grigio scuro</option><option value="nero">Nero</option></select></label>
     <label>Nomi sotto i tasti <input id="cfgNames" type="checkbox" style="width:24px;min-height:24px"></label>
     <div class="row"><button class="primary">Chiudi</button></div>
   </form>
@@ -359,18 +378,30 @@ dialog canvas{width:100%;background:var(--bg);border-radius:8px}
     <p>Editor audio ad alta risoluzione per iPad e computer.<br>Creato da Dino Niero.</p>
     <p>soundino-gif.github.io/editor-audio</p>
     <h2>Con una tastiera</h2>
-    <p class="keys"><b>Spazio</b> play e pausa<br><b>Invio</b> stop<br><b>R</b> registra<br><b>← →</b> indietro e avanti<br><b>Alt ← →</b> un campione alla volta<br><b>Maiusc ← →</b> allunga la selezione<br><b>↑ ↓</b> zoom<br><b>M</b> marker, <b>, .</b> marker prima e dopo<br><b>L</b> ciclo<br><b>⌘ Z X C V A</b> annulla, taglia, copia, incolla, tutto</p>
+    <p class="keys"><b>Spazio</b> play e pausa<br><b>Invio</b> stop<br><b>R</b> registra<br><b>← →</b> indietro e avanti<br><b>Alt ← →</b> un campione alla volta<br><b>Maiusc ← →</b> allunga la selezione<br><b>↑ ↓</b> zoom<br><b>M</b> marker, <b>, .</b> marker prima e dopo<br><b>L</b> ciclo, <b>P</b> matita<br><b>⌘ Z X C V A</b> annulla, taglia, copia, incolla, tutto</p>
     <p style="font-size:12px">Esportazione MP3: LAME (lamejs), licenza LGPL, lame.sourceforge.net</p>
     <div class="row"><button class="primary">Chiudi</button></div>
+  </form>
+</dialog>
+<dialog id="vdlg">
+  <form method="dialog">
+    <h2>Converti il file</h2>
+    <p id="vNow" class="note"></p>
+    <label>Formato <select id="vType"></select></label>
+    <label>Frequenza <select id="vRate"></select></label>
+    <label>Qualità <select id="vDepth"></select></label>
+    <p id="vNote" class="note"></p>
+    <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Converti</button></div>
   </form>
 </dialog>
 <dialog id="xdlg">
   <form method="dialog">
     <h2>Esporta</h2>
     <label id="xWhatRow">Cosa <select id="xWhat"></select></label>
-    <label>Formato <select id="xType"><option value="wav">WAV</option><option value="aif">AIF</option><option value="flac">FLAC</option><option value="mp3">MP3</option></select></label>
+    <label>Formato <select id="xType"></select></label>
+    <label>Frequenza <select id="xRate"></select></label>
     <label>Qualità <select id="xDepth"></select></label>
-    <p id="xNote" style="color:var(--dim);font-size:12px"></p>
+    <p id="xNote" class="note"></p>
     <div class="row"><button value="cancel">Annulla</button><button value="ok" class="primary">Esporta</button></div>
   </form>
 </dialog>

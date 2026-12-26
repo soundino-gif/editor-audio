@@ -188,13 +188,58 @@ function denoise(all, { noise, db }, rate, progress) {
   });
 }
 
-// Attacchi dei suoni, per tagliare un loop. sensitivity da 0 a 1.
-function onsets(ch, { sensitivity }, rate) {
+// Cambio di frequenza di campionamento: filtro sinc con finestra di Kaiser, circa 120 dB
+// di attenuazione, banda piatta fino a 0,45 volte la frequenza più bassa delle due.
+// Le due frequenze stanno fra loro come L/M, quindi bastano L serie di coefficienti esatti.
+function changeRate(ch, { to }, rate, progress) {
+  if (to === rate) return ch;
+  let g = rate, b = to;
+  while (b) [g, b] = [b, g % b];
+  const L = to / g, M = rate / g, n = ch[0].length, m = Math.max(1, Math.round((n * to) / rate));
+  const scale = Math.min(1, to / rate), cut = 0.9515 * scale, W = Math.ceil(80 / scale), taps = 2 * W;
+  if (L * taps > 1.6e7) return reread(ch, rate / to, m); // frequenze insolite: tabella interpolata
+  const bessel = (x) => { let sum = 1, t = 1; for (let k = 1; t > 1e-14 * sum; k++) sum += t *= (x / (2 * k)) ** 2; return sum; };
+  const beta = 12.27, top = bessel(beta), table = new Float64Array(L * taps);
+  for (let p = 0; p < L; p++) {
+    let sum = 0;
+    for (let k = 0; k < taps; k++) {
+      const x = k - W + 1 - p / L, y = Math.PI * x * cut, u = x / W;
+      const v = Math.abs(u) >= 1 ? 0 : (y ? Math.sin(y) / y : 1) * bessel(beta * Math.sqrt(1 - u * u));
+      table[p * taps + k] = v / top;
+      sum += v / top;
+    }
+    for (let k = 0; k < taps; k++) table[p * taps + k] /= sum;
+  }
+  return ch.map((x, c) => {
+    const out = new Float32Array(m);
+    for (let i = 0, at = 0, p = 0; i < m; i++) {
+      const first = at - W + 1, from = Math.max(0, -first), end = Math.min(taps, n - first), base = p * taps;
+      let sum = 0;
+      for (let k = from; k < end; k++) sum += x[first + k] * table[base + k];
+      out[i] = sum;
+      p += M;
+      while (p >= L) { p -= L; at++; }
+      if (i % 200000 === 0) progress?.((c + i / m) / ch.length);
+    }
+    return out;
+  });
+}
+
+// Attacchi dei suoni, per tagliare un loop. hits li trova tutti con la loro forza,
+// pickHits sceglie quelli abbastanza forti: sensitivity da 0 a 1.
+const onsets = (ch, { sensitivity }, rate) => pickHits(hitsIn(ch, {}, rate), sensitivity);
+const limitOf = (top, sensitivity) => top * 0.5 * 0.03 ** sensitivity;
+function pickHits({ top, gap, list }, sensitivity) {
+  const found = [], least = limitOf(top, sensitivity);
+  for (const [at, force] of list) if (force >= least && (!found.length || at - found.at(-1) >= gap)) found.push(at);
+  return found;
+}
+function hitsIn(ch, _, rate) {
   const n = ch[0].length, N = 1024 * frameSize(rate), H = N / 8, w = hann(N), frames = Math.floor(n / H) + 1;
   const re = new Float64Array(N), im = new Float64Array(N), old = new Float64Array(N / 2), flux = new Float64Array(frames);
   let loud = 0;
   for (const x of ch) for (let i = 0; i < n; i++) loud = Math.max(loud, Math.abs(x[i]));
-  if (!loud) return [];
+  if (!loud) return { top: 0, gap: 0, list: [] };
   const scale = 200 / (N * loud);
   for (let k = 0; k < frames; k++) {
     frame(ch.slice(0, 2), k * H, w, re, im);
@@ -208,7 +253,7 @@ function onsets(ch, { sensitivity }, rate) {
       old[j] = v;
     }
   }
-  const top = flux.reduce((a, b) => Math.max(a, b), 0), least = top * 0.5 * 0.03 ** sensitivity, near = Math.round((0.05 * rate) / H), gap = 0.06 * rate;
+  const top = flux.reduce((a, b) => Math.max(a, b), 0), least = limitOf(top, 1), near = Math.round((0.05 * rate) / H), gap = 0.06 * rate;
   const found = [];
   for (let k = 0; k < frames; k++) {
     let mean = 0, count = 0, best = true;
@@ -227,19 +272,19 @@ function onsets(ch, { sensitivity }, rate) {
     let at = a;
     while (at < b && !ch.some((x) => Math.abs(x[at]) >= level)) at++;
     at = Math.max(0, at - Math.round(rate * 0.001));
-    if (!found.length || at - found.at(-1) >= gap) found.push(at);
+    found.push([at, flux[k]]);
   }
-  return found;
+  return { top, gap, list: found };
 }
 
-const jobs = { stretch, pitch, denoise, onsets };
+const jobs = { stretch, pitch, denoise, onsets, convert: changeRate, hits: hitsIn };
 if (typeof importScripts === 'function') {
   onmessage = ({ data: { op, ch, args, rate } }) => {
     const result = jobs[op](ch, args, rate, (progress) => postMessage({ progress }));
-    postMessage({ result }, op === 'onsets' ? [] : result.map((x) => x.buffer));
+    postMessage({ result }, result[0]?.buffer ? result.map((x) => x.buffer) : []);
   };
 }
 if (typeof module !== 'undefined') {
   globalThis.fft ??= require('./spectrum.js').fft;
-  module.exports = jobs;
+  module.exports = { ...jobs, pickHits };
 }

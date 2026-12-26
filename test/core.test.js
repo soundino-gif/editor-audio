@@ -271,3 +271,45 @@ test('attacchi: trova i colpi al posto giusto', () => {
     got.forEach((g, k) => assert.ok(Math.abs(g - at[k]) < 0.004 * rate, `${g / rate}`));
   }
 });
+
+// ---------- conversione ----------
+
+// Ampiezza della sinusoide a frequenza f, e quanto resta togliendola (in dB sotto il fondo scala).
+function tone(x, f, rate, from, to) {
+  let s = 0, c = 0, ss = 0, cc = 0, sc = 0;
+  for (let i = from; i < to; i++) { const a = Math.sin((2 * Math.PI * f * i) / rate), b = Math.cos((2 * Math.PI * f * i) / rate); s += x[i] * a; c += x[i] * b; ss += a * a; cc += b * b; sc += a * b; }
+  const det = ss * cc - sc * sc, A = (s * cc - c * sc) / det, B = (c * ss - s * sc) / det;
+  let rest = 0;
+  for (let i = from; i < to; i++) rest += (x[i] - A * Math.sin((2 * Math.PI * f * i) / rate) - B * Math.cos((2 * Math.PI * f * i) / rate)) ** 2;
+  return [Math.hypot(A, B), 20 * Math.log10(Math.sqrt(rest / (to - from)) + 1e-12)];
+}
+for (const [from, to] of [[192000, 44100], [96000, 48000], [44100, 48000], [48000, 44100], [44100, 192000], [88200, 96000]]) {
+  test(`frequenza ${from} -> ${to}`, () => {
+    const n = from / 5, make = (f) => Float32Array.from({ length: n }, (_, i) => 0.5 * Math.sin((2 * Math.PI * f * i) / from));
+    for (const f of [100, 997, 15000, 19000]) {
+      const [y] = dsp.convert([make(f)], { to }, from), edge = Math.round(to * 0.02);
+      assert.strictEqual(y.length, Math.round((n * to) / from));
+      const [amp, rest] = tone(y, f, to, edge, y.length - edge);
+      assert.ok(Math.abs(20 * Math.log10(amp / 0.5)) < 0.01, `${f} Hz: ampiezza ${amp}`);
+      assert.ok(rest < -115, `${f} Hz: residuo ${rest.toFixed(1)} dB`);
+    }
+    if (to < from && from > 48000) { // sopra la metà della nuova frequenza non deve restare niente
+      const [y] = dsp.convert([make(to * 0.5 + 1500)], { to }, from);
+      const mid = y.subarray(Math.round(to * 0.02), y.length - Math.round(to * 0.02));
+      assert.ok(20 * Math.log10(core.peakOf([mid])) < -110);
+    }
+  });
+}
+test('arrotonda a 16 e 24 bit', () => {
+  for (const bits of [16, 24]) {
+    const x = Float32Array.from({ length: 70000 }, (_, i) => Math.sin(i / 7) * 1.01), y = x.slice(), max = 2 ** (bits - 1);
+    core.roundTo([y], bits);
+    for (let i = 0; i < x.length; i++) {
+      if (y[i] * max !== Math.round(y[i] * max)) assert.fail('non è un valore esatto');
+      if (Math.abs(x[i]) < 0.99 && Math.abs(y[i] - x[i]) > 1.6 / max) assert.fail('troppo lontano');
+    }
+    // esportando non cambia più niente
+    const back = core.decodeFile(core.encodeWav({ rate: 48000, ch: [y] }, String(bits)));
+    assert.deepStrictEqual(back.ch[0], y);
+  }
+});
